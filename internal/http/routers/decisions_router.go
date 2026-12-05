@@ -1,0 +1,26 @@
+package routers
+
+import (
+	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
+
+	"github.com/Juan-Barraza/tx-risk-lab/internal/config"
+	"github.com/Juan-Barraza/tx-risk-lab/internal/decisions"
+	"github.com/Juan-Barraza/tx-risk-lab/internal/http/handler"
+	"github.com/Juan-Barraza/tx-risk-lab/internal/idempotency"
+	"github.com/Juan-Barraza/tx-risk-lab/internal/velocity"
+)
+
+func setDecisionsRouter(rg *gin.RouterGroup, db *pgxpool.Pool, rdb *redis.Client, cfg config.Config) {
+	idemStore := idempotency.NewStore(db)
+	velLimiter := velocity.NewLimiter(rdb, cfg.VelocityWindow, cfg.VelocityMaxTx)
+	decRepo := decisions.NewPostgresRepository(db)
+	decService := decisions.NewService(decRepo, idemStore, velLimiter)
+	decHandler := handler.NewDecisionsHandler(decService)
+
+	group := rg.Group("/decisions")
+	{
+		group.POST("/evaluate", decHandler.Evaluate)
+	}
+}
