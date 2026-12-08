@@ -1,6 +1,7 @@
 package routers
 
 import (
+	"github.com/Juan-Barraza/tx-risk-lab/internal/outbox"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
@@ -15,7 +16,8 @@ import (
 func setDecisionsRouter(rg *gin.RouterGroup, db *pgxpool.Pool, rdb *redis.Client, cfg config.Config) {
 	idemStore := idempotency.NewStore(db)
 	velLimiter := velocity.NewLimiter(rdb, cfg.VelocityWindow, cfg.VelocityMaxTx)
-	decRepo := decisions.NewPostgresRepository(db)
+	outboxRepo := outbox.NewRepository(db)
+	decRepo := decisions.NewPostgresRepository(db, outboxRepo)
 	decService := decisions.NewService(decRepo, idemStore, velLimiter)
 	decHandler := handler.NewDecisionsHandler(decService)
 

@@ -4,11 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
 	"github.com/Juan-Barraza/tx-risk-lab/internal/idempotency"
+	"github.com/Juan-Barraza/tx-risk-lab/internal/outbox"
 	"github.com/Juan-Barraza/tx-risk-lab/internal/velocity"
+)
+
+const (
+	AggregateTypeDecision      = "decision"
+	EventTypeDecisionEvaluated = "decision.evaluated"
 )
 
 var (
@@ -29,6 +36,17 @@ type EvaluateResponse struct {
 	Decision    string `json:"decision"`
 	Reason      string `json:"reason"`
 	Velocity10m int64  `json:"velocity_10m"`
+}
+
+type DecisionEvaluatedPayload struct {
+	EventID     string    `json:"event_id"`
+	TenantID    string    `json:"tenant_id"`
+	AccountID   string    `json:"account_id"`
+	Amount      float64   `json:"amount"`
+	Velocity10m int64     `json:"velocity_10m"`
+	Decision    string    `json:"decision"`
+	Reason      string    `json:"reason"`
+	CreatedAt   time.Time `json:"created_at"`
 }
 
 type Result struct {
@@ -91,7 +109,13 @@ func (s *Service) Evaluate(ctx context.Context, idemKey string, rawBody []byte, 
 		CreatedAt:   now,
 	}
 
-	if err := s.repo.SaveAudit(ctx, audit); err != nil {
+	outboxEvt, err := buildOutboxEvent(audit)
+	if err != nil {
+		_ = s.idemStore.Complete(ctx, idemKey, "FAILED", http.StatusInternalServerError, json.RawMessage(`{"error":"failed to persist audit decision"}`))
+		return Result{}, ErrAuditPersistFailed
+	}
+
+	if err := s.repo.SaveAuditWithOutbox(ctx, audit, outboxEvt); err != nil {
 		_ = s.idemStore.Complete(ctx, idemKey, "FAILED", http.StatusInternalServerError, json.RawMessage(`{"error":"failed to persist audit decision"}`))
 		return Result{}, ErrAuditPersistFailed
 	}
@@ -109,5 +133,30 @@ func (s *Service) Evaluate(ctx context.Context, idemKey string, rawBody []byte, 
 	return Result{
 		StatusCode: http.StatusOK,
 		Body:       json.RawMessage(respBytes),
+	}, nil
+}
+
+func buildOutboxEvent(audit AuditRecord) (outbox.Event, error) {
+	payload, err := json.Marshal(DecisionEvaluatedPayload{
+		EventID:     audit.EventID,
+		TenantID:    audit.TenantID,
+		AccountID:   audit.AccountID,
+		Amount:      audit.Amount,
+		Velocity10m: audit.Velocity10m,
+		Decision:    audit.Decision,
+		Reason:      audit.Reason,
+		CreatedAt:   audit.CreatedAt,
+	})
+	if err != nil {
+		return outbox.Event{}, fmt.Errorf("failed to marshal decision event: %w", err)
+	}
+
+	return outbox.Event{
+		EventID:       audit.EventID,
+		TenantID:      audit.TenantID,
+		AggregateType: AggregateTypeDecision,
+		AggregateID:   audit.EventID,
+		EventType:     EventTypeDecisionEvaluated,
+		Payload:       payload,
 	}, nil
 }

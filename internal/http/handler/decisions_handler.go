@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -12,11 +13,20 @@ import (
 	"github.com/Juan-Barraza/tx-risk-lab/internal/idempotency"
 )
 
-type DecisionsHandler struct {
-	service *decisions.Service
+type DecisionService interface {
+	Evaluate(
+		ctx context.Context,
+		idemKey string,
+		rawBody []byte,
+		req decisions.EvaluateRequest,
+	) (decisions.Result, error)
 }
 
-func NewDecisionsHandler(service *decisions.Service) *DecisionsHandler {
+type DecisionsHandler struct {
+	service DecisionService
+}
+
+func NewDecisionsHandler(service DecisionService) *DecisionsHandler {
 	return &DecisionsHandler{service: service}
 }
 
