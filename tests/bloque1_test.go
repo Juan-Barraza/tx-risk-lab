@@ -105,6 +105,7 @@ func setupTestEnv(t *testing.T, maxTx int64) *testEnv {
 	tenantID := fmt.Sprintf("tenant-test-%d", time.Now().UnixNano())
 
 	t.Cleanup(func() {
+		_, _ = dbPool.Exec(ctx, "DELETE FROM outbox_events WHERE tenant_id = $1", tenantID)
 		_, _ = dbPool.Exec(ctx, "DELETE FROM decision_audit WHERE tenant_id = $1", tenantID)
 		_, _ = dbPool.Exec(ctx, "DELETE FROM idempotency_keys WHERE tenant_id = $1", tenantID)
 		iter := rdb.Scan(ctx, 0, fmt.Sprintf("vel:%s:*", tenantID), 0).Iterator()
