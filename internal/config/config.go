@@ -8,20 +8,29 @@ import (
 )
 
 type Config struct {
-	AppEnv         string
-	AppPort        string
-	DBHost         string
-	DBPort         string
-	DBUser         string
-	DBPassword     string
-	DBName         string
-	DBSSLMode      string
-	RedisHost      string
-	RedisPort      string
-	RedisPassword  string
-	RedisDB        int
-	VelocityWindow time.Duration
-	VelocityMaxTx  int64
+	AppEnv                   string
+	AppPort                  string
+	DBHost                   string
+	DBPort                   string
+	DBUser                   string
+	DBPassword               string
+	DBName                   string
+	DBSSLMode                string
+	RedisHost                string
+	RedisPort                string
+	RedisPassword            string
+	RedisDB                  int
+	VelocityWindow           time.Duration
+	VelocityMaxTx            int64
+	OutboxWebhookURL         string
+	OutboxPollInterval       time.Duration
+	OutboxBatchSize          int
+	OutboxBaseBackoff        time.Duration
+	OutboxMaxBackoff         time.Duration
+	OutboxCircuitOpenDelay   time.Duration
+	OutboxPublishTimeout     time.Duration
+	OutboxCBFailureThreshold int
+	OutboxCBResetTimeout     time.Duration
 }
 
 func Load() (Config, error) {
@@ -39,22 +48,70 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	pollInterval, err := getEnvDuration("OUTBOX_POLL_INTERVAL", 1*time.Second)
+	if err != nil {
+		return Config{}, err
+	}
+
+	batchSize, err := getEnvInt("OUTBOX_BATCH_SIZE", 20)
+	if err != nil {
+		return Config{}, err
+	}
+
+	baseBackoff, err := getEnvDuration("OUTBOX_BASE_BACKOFF", 2*time.Second)
+	if err != nil {
+		return Config{}, err
+	}
+
+	maxBackoff, err := getEnvDuration("OUTBOX_MAX_BACKOFF", 30*time.Second)
+	if err != nil {
+		return Config{}, err
+	}
+
+	circuitOpenDelay, err := getEnvDuration("OUTBOX_CIRCUIT_OPEN_DELAY", 5*time.Second)
+	if err != nil {
+		return Config{}, err
+	}
+
+	publishTimeout, err := getEnvDuration("OUTBOX_PUBLISH_TIMEOUT", 3*time.Second)
+	if err != nil {
+		return Config{}, err
+	}
+
+	cbThreshold, err := getEnvInt("OUTBOX_CB_FAILURE_THRESHOLD", 3)
+	if err != nil {
+		return Config{}, err
+	}
+
+	cbResetTimeout, err := getEnvDuration("OUTBOX_CB_RESET_TIMEOUT", 15*time.Second)
+	if err != nil {
+		return Config{}, err
+	}
 
 	cfg := Config{
-		AppEnv:         getEnv("APP_ENV", "local"),
-		AppPort:        getEnv("APP_PORT", "8080"),
-		DBHost:         getEnv("DB_HOST", "postgres"),
-		DBPort:         getEnv("DB_PORT", "5432"),
-		DBUser:         os.Getenv("DB_USER"),
-		DBPassword:     os.Getenv("DB_PASSWORD"),
-		DBName:         os.Getenv("DB_NAME"),
-		DBSSLMode:      getEnv("DB_SSLMODE", "disable"),
-		RedisHost:      getEnv("REDIS_HOST", "redis"),
-		RedisPort:      getEnv("REDIS_PORT", "6379"),
-		RedisPassword:  os.Getenv("REDIS_PASSWORD"),
-		RedisDB:        redisDB,
-		VelocityWindow: time.Duration(windowMin) * time.Minute,
-		VelocityMaxTx:  maxTx,
+		AppEnv:                   getEnv("APP_ENV", "local"),
+		AppPort:                  getEnv("APP_PORT", "8080"),
+		DBHost:                   getEnv("DB_HOST", "postgres"),
+		DBPort:                   getEnv("DB_PORT", "5432"),
+		DBUser:                   os.Getenv("DB_USER"),
+		DBPassword:               os.Getenv("DB_PASSWORD"),
+		DBName:                   os.Getenv("DB_NAME"),
+		DBSSLMode:                getEnv("DB_SSLMODE", "disable"),
+		RedisHost:                getEnv("REDIS_HOST", "redis"),
+		RedisPort:                getEnv("REDIS_PORT", "6379"),
+		RedisPassword:            os.Getenv("REDIS_PASSWORD"),
+		RedisDB:                  redisDB,
+		VelocityWindow:           time.Duration(windowMin) * time.Minute,
+		VelocityMaxTx:            maxTx,
+		OutboxWebhookURL:         os.Getenv("OUTBOX_WEBHOOK_URL"),
+		OutboxPollInterval:       pollInterval,
+		OutboxBatchSize:          batchSize,
+		OutboxBaseBackoff:        baseBackoff,
+		OutboxMaxBackoff:         maxBackoff,
+		OutboxCircuitOpenDelay:   circuitOpenDelay,
+		OutboxPublishTimeout:     publishTimeout,
+		OutboxCBFailureThreshold: cbThreshold,
+		OutboxCBResetTimeout:     cbResetTimeout,
 	}
 
 	if cfg.DBUser == "" || cfg.DBPassword == "" || cfg.DBName == "" {
@@ -102,6 +159,18 @@ func getEnvInt64(key string, fallback int64) (int64, error) {
 	parsed, err := strconv.ParseInt(v, 10, 64)
 	if err != nil {
 		return 0, fmt.Errorf("invalid int64 for %s: %w", key, err)
+	}
+	return parsed, nil
+}
+
+func getEnvDuration(key string, fallback time.Duration) (time.Duration, error) {
+	v := os.Getenv(key)
+	if v == "" {
+		return fallback, nil
+	}
+	parsed, err := time.ParseDuration(v)
+	if err != nil {
+		return 0, fmt.Errorf("invalid duration for %s: %w", key, err)
 	}
 	return parsed, nil
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -24,6 +25,8 @@ func main() {
 		log.Fatalf("config error: %v", err)
 	}
 
+	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
+
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
@@ -36,7 +39,7 @@ func main() {
 	if err := dbPool.Ping(ctx); err != nil {
 		log.Fatalf("postgres ping failed: %v", err)
 	}
-	log.Println("connected to postgres")
+	logger.Info("connected to postgres")
 
 	rdb := redis.NewClient(&redis.Options{
 		Addr:     cfg.RedisAddr(),
@@ -48,7 +51,12 @@ func main() {
 	if err := rdb.Ping(ctx).Err(); err != nil {
 		log.Fatalf("redis ping failed: %v", err)
 	}
-	log.Println("connected to redis")
+	logger.Info("connected to redis")
+
+	waitWorker, err := startOutboxWorker(ctx, dbPool, cfg, logger)
+	if err != nil {
+		log.Fatalf("outbox worker error: %v", err)
+	}
 
 	if cfg.AppEnv == "production" {
 		gin.SetMode(gin.ReleaseMode)
@@ -65,18 +73,21 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("api listening on :%s", cfg.AppPort)
+		logger.Info("api listening", "port", cfg.AppPort)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("server error: %v", err)
 		}
 	}()
 
 	<-ctx.Done()
-	log.Println("shutting down api...")
+	logger.Info("shutting down api and outbox worker...")
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
-		log.Printf("forced shutdown: %v", err)
+		logger.Error("forced shutdown", "err", err)
 	}
+
+	waitWorker()
+	logger.Info("shutdown complete")
 }
