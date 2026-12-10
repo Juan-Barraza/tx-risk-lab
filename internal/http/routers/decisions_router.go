@@ -1,8 +1,12 @@
 package routers
 
 import (
+	"log/slog"
+
+	"github.com/Juan-Barraza/tx-risk-lab/internal/http/middleware"
 	"github.com/Juan-Barraza/tx-risk-lab/internal/observability"
 	"github.com/Juan-Barraza/tx-risk-lab/internal/outbox"
+	"github.com/Juan-Barraza/tx-risk-lab/internal/ratelimit"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
@@ -25,11 +29,15 @@ func setDecisionsRouter(
 	velLimiter := velocity.NewLimiter(rdb, cfg.VelocityWindow, cfg.VelocityMaxTx)
 	outboxRepo := outbox.NewRepository(db)
 	decRepo := decisions.NewPostgresRepository(db, outboxRepo)
-	decService := decisions.NewService(decRepo, idemStore, velLimiter).WithMetrics(metrics)
+	decService := decisions.NewService(decRepo, idemStore, velLimiter).
+		WithMetrics(metrics).
+		WithFailurePolicy(cfg.VelocityFailurePolicy)
 	decHandler := handler.NewDecisionsHandler(decService)
 
+	rl, _ := ratelimit.NewLimiter(rdb, cfg.RateLimitRequests, cfg.RateLimitWindow)
+
 	group := rg.Group("/decisions")
-	{
-		group.POST("/evaluate", decHandler.Evaluate)
-	}
+	group.Use(middleware.RateLimit(rl, cfg.RateLimitFailOpen, slog.Default(), metrics))
+	group.POST("/evaluate", decHandler.Evaluate)
+
 }

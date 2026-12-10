@@ -31,6 +31,10 @@ type Config struct {
 	OutboxPublishTimeout     time.Duration
 	OutboxCBFailureThreshold int
 	OutboxCBResetTimeout     time.Duration
+	RateLimitRequests        int
+	RateLimitWindow          time.Duration
+	RateLimitFailOpen        bool
+	VelocityFailurePolicy    string
 }
 
 func Load() (Config, error) {
@@ -88,6 +92,28 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 
+	rateLimitReqs, err := getEnvInt("RATE_LIMIT_REQUESTS", 60)
+	if err != nil {
+		return Config{}, err
+	}
+
+	rateLimitWindow, err := getEnvDuration("RATE_LIMIT_WINDOW", time.Minute)
+	if err != nil {
+		return Config{}, err
+	}
+
+	rateLimitFailOpen, err := getEnvBool("RATE_LIMIT_FAIL_OPEN", true)
+	if err != nil {
+		return Config{}, err
+	}
+
+	velPolicy := getEnv("VELOCITY_FAILURE_POLICY", "fail_closed")
+	switch velPolicy {
+	case "fail_closed", "fail_open", "degrade_review":
+	default:
+		return Config{}, fmt.Errorf("invalid VELOCITY_FAILURE_POLICY: %q", velPolicy)
+	}
+
 	cfg := Config{
 		AppEnv:                   getEnv("APP_ENV", "local"),
 		AppPort:                  getEnv("APP_PORT", "8080"),
@@ -112,6 +138,10 @@ func Load() (Config, error) {
 		OutboxPublishTimeout:     publishTimeout,
 		OutboxCBFailureThreshold: cbThreshold,
 		OutboxCBResetTimeout:     cbResetTimeout,
+		RateLimitRequests:        rateLimitReqs,
+		RateLimitWindow:          rateLimitWindow,
+		RateLimitFailOpen:        rateLimitFailOpen,
+		VelocityFailurePolicy:    velPolicy,
 	}
 
 	if cfg.DBUser == "" || cfg.DBPassword == "" || cfg.DBName == "" {
@@ -173,4 +203,16 @@ func getEnvDuration(key string, fallback time.Duration) (time.Duration, error) {
 		return 0, fmt.Errorf("invalid duration for %s: %w", key, err)
 	}
 	return parsed, nil
+}
+
+func getEnvBool(key string, fallback bool) (bool, error) {
+	raw, ok := os.LookupEnv(key)
+	if !ok || raw == "" {
+		return fallback, nil
+	}
+	val, err := strconv.ParseBool(raw)
+	if err != nil {
+		return false, fmt.Errorf("invalid bool env %s=%q: %w", key, raw, err)
+	}
+	return val, nil
 }

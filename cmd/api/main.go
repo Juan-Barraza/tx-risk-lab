@@ -44,9 +44,14 @@ func main() {
 	logger.Info("connected to postgres")
 
 	rdb := redis.NewClient(&redis.Options{
-		Addr:     cfg.RedisAddr(),
-		Password: cfg.RedisPassword,
-		DB:       cfg.RedisDB,
+		Addr:         cfg.RedisAddr(),
+		Password:     cfg.RedisPassword,
+		DB:           cfg.RedisDB,
+		DialTimeout:  500 * time.Millisecond,
+		ReadTimeout:  500 * time.Millisecond,
+		WriteTimeout: 500 * time.Millisecond,
+		PoolTimeout:  500 * time.Millisecond,
+		MaxRetries:   1,
 	})
 	defer func() { _ = rdb.Close() }()
 
@@ -90,7 +95,7 @@ func main() {
 	<-ctx.Done()
 	logger.Info("shutting down api and outbox worker...")
 
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		logger.Error("forced shutdown", "err", err)
