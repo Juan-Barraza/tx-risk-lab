@@ -2,9 +2,10 @@ package tests
 
 import (
 	"context"
-	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -22,18 +23,23 @@ import (
 
 func setupBloque3Deps(t *testing.T) (*pgxpool.Pool, *redis.Client, config.Config) {
 	t.Helper()
-	t.Setenv("DB_HOST", "localhost")
-	t.Setenv("DB_PORT", "5432")
-	t.Setenv("DB_USER", "txrisk")
-	t.Setenv("DB_PASSWORD", "txrisk")
-	t.Setenv("DB_NAME", "txrisk")
-	t.Setenv("REDIS_HOST", "localhost")
-	t.Setenv("REDIS_PORT", "6379")
+	loadDotEnv("../.env")
 
 	cfg, err := config.Load()
 	if err != nil {
 		t.Fatalf("config load: %v", err)
 	}
+
+	if os.Getenv("TEST_IN_DOCKER") != "true" {
+		if cfg.DBHost == "postgres" {
+			cfg.DBHost = "localhost"
+		}
+		if cfg.RedisHost == "redis" {
+			cfg.RedisHost = "localhost"
+		}
+	}
+	cfg.RateLimitRequests = 1000
+	cfg.RateLimitWindow = time.Minute
 
 	ctx := context.Background()
 	dbPool, err := pgxpool.New(ctx, cfg.PostgresDSN())
@@ -42,7 +48,7 @@ func setupBloque3Deps(t *testing.T) (*pgxpool.Pool, *redis.Client, config.Config
 	}
 	if err := dbPool.Ping(ctx); err != nil {
 		dbPool.Close()
-		t.Skipf("postgres unavailable: %v", err)
+		t.Fatalf("postgres unavailable: %v", err)
 	}
 
 	rdb := redis.NewClient(&redis.Options{
@@ -53,7 +59,7 @@ func setupBloque3Deps(t *testing.T) (*pgxpool.Pool, *redis.Client, config.Config
 	if err := rdb.Ping(ctx).Err(); err != nil {
 		dbPool.Close()
 		_ = rdb.Close()
-		t.Skipf("redis unavailable: %v", err)
+		t.Fatalf("redis unavailable: %v", err)
 	}
 
 	t.Cleanup(func() {
@@ -70,7 +76,7 @@ func TestBloque3_ReclaimStuckEvents(t *testing.T) {
 	ctx := context.Background()
 	repo := outbox.NewRepository(dbPool)
 
-	eventID := "evt-b3-stuck-" + time.Now().Format("150405.000")
+	eventID := fmt.Sprintf("evt-b3-stuck-%d", time.Now().UnixNano())
 	_, err := dbPool.Exec(ctx, `
 		INSERT INTO outbox_events (
 			event_id, tenant_id, aggregate_type, aggregate_id, event_type, payload, status, updated_at
@@ -111,7 +117,7 @@ func TestBloque3_DeadLetterListReplayAndObservability(t *testing.T) {
 	)
 	routers.Setup(router, dbPool, rdb, cfg, metrics)
 
-	eventID := "evt-b3-dlq-" + time.Now().Format("150405.000")
+	eventID := fmt.Sprintf("evt-b3-dlq-%d", time.Now().UnixNano())
 	_, err := dbPool.Exec(ctx, `
 		INSERT INTO outbox_events (
 			event_id, tenant_id, aggregate_type, aggregate_id, event_type, payload, status, attempts, last_error
@@ -164,6 +170,4 @@ func TestBloque3_DeadLetterListReplayAndObservability(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "txrisk_http_requests_total") {
 		t.Fatalf("expected prometheus metrics, code=%d", rec.Code)
 	}
-
-	_ = json.Valid([]byte(`{}`))
 }

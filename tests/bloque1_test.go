@@ -76,6 +76,10 @@ func setupTestEnv(t *testing.T, maxTx int64) *testEnv {
 
 	cfg.VelocityMaxTx = maxTx
 	cfg.VelocityWindow = 10 * time.Minute
+	cfg.RateLimitRequests = 1000
+	cfg.RateLimitWindow = time.Minute
+	cfg.RateLimitFailOpen = true
+	cfg.VelocityFailurePolicy = decisions.PolicyFailClosed
 
 	ctx := context.Background()
 
@@ -108,6 +112,7 @@ func setupTestEnv(t *testing.T, maxTx int64) *testEnv {
 		_, _ = dbPool.Exec(ctx, "DELETE FROM outbox_events WHERE tenant_id = $1", tenantID)
 		_, _ = dbPool.Exec(ctx, "DELETE FROM decision_audit WHERE tenant_id = $1", tenantID)
 		_, _ = dbPool.Exec(ctx, "DELETE FROM idempotency_keys WHERE tenant_id = $1", tenantID)
+		_ = rdb.Del(ctx, fmt.Sprintf("ratelimit:%s", tenantID)).Err()
 		iter := rdb.Scan(ctx, 0, fmt.Sprintf("vel:%s:*", tenantID), 0).Iterator()
 		for iter.Next(ctx) {
 			_ = rdb.Del(ctx, iter.Val()).Err()
@@ -133,6 +138,7 @@ func (e *testEnv) postEvaluate(t *testing.T, idemKey string, payload any) *httpt
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/decisions/evaluate", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Tenant-ID", e.tenantID)
 	if idemKey != "" {
 		req.Header.Set("Idempotency-Key", idemKey)
 	}
