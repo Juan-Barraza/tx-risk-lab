@@ -6,7 +6,9 @@ import (
 	"log/slog"
 	"net/http"
 	"sync"
+	"time"
 
+	"github.com/Juan-Barraza/tx-risk-lab/internal/observability"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Juan-Barraza/tx-risk-lab/internal/config"
@@ -19,6 +21,7 @@ func startOutboxWorker(
 	dbPool *pgxpool.Pool,
 	cfg config.Config,
 	logger *slog.Logger,
+	metrics *observability.Metrics,
 ) (func(), error) {
 	repo := outbox.NewRepository(dbPool)
 
@@ -33,16 +36,18 @@ func startOutboxWorker(
 	}
 
 	worker, err := outbox.NewWorker(repo, publisher, cb, outbox.WorkerConfig{
-		PollInterval:     cfg.OutboxPollInterval,
-		BatchSize:        cfg.OutboxBatchSize,
-		BaseBackoff:      cfg.OutboxBaseBackoff,
-		MaxBackoff:       cfg.OutboxMaxBackoff,
-		CircuitOpenDelay: cfg.OutboxCircuitOpenDelay,
-		PublishTimeout:   cfg.OutboxPublishTimeout,
+		PollInterval:      cfg.OutboxPollInterval,
+		BatchSize:         cfg.OutboxBatchSize,
+		BaseBackoff:       cfg.OutboxBaseBackoff,
+		MaxBackoff:        cfg.OutboxMaxBackoff,
+		CircuitOpenDelay:  cfg.OutboxCircuitOpenDelay,
+		PublishTimeout:    cfg.OutboxPublishTimeout,
+		StaleEventTimeout: 5 * time.Minute,
 	}, logger)
 	if err != nil {
 		return nil, fmt.Errorf("outbox worker init: %w", err)
 	}
+	worker.WithMetrics(metrics)
 
 	var wg sync.WaitGroup
 	wg.Add(1)

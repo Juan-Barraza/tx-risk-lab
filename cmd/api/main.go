@@ -11,7 +11,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Juan-Barraza/tx-risk-lab/internal/http/middleware"
 	"github.com/Juan-Barraza/tx-risk-lab/internal/http/routers"
+	"github.com/Juan-Barraza/tx-risk-lab/internal/observability"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
@@ -53,7 +55,8 @@ func main() {
 	}
 	logger.Info("connected to redis")
 
-	waitWorker, err := startOutboxWorker(ctx, dbPool, cfg, logger)
+	metrics := observability.NewMetrics()
+	waitWorker, err := startOutboxWorker(ctx, dbPool, cfg, logger, metrics)
 	if err != nil {
 		log.Fatalf("outbox worker error: %v", err)
 	}
@@ -63,9 +66,14 @@ func main() {
 	}
 
 	router := gin.New()
-	router.Use(gin.Logger(), gin.Recovery())
+	router.Use(
+		gin.Recovery(),
+		middleware.RequestID(),
+		middleware.StructuredLogger(logger),
+		middleware.Prometheus(metrics),
+	)
 
-	routers.Setup(router, dbPool, rdb, cfg)
+	routers.Setup(router, dbPool, rdb, cfg, metrics)
 
 	srv := &http.Server{
 		Addr:    ":" + cfg.AppPort,

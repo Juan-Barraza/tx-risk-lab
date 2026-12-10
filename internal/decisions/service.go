@@ -23,6 +23,10 @@ var (
 	ErrAuditPersistFailed  = errors.New("failed to persist audit decision")
 )
 
+type MetricsRecorder interface {
+	IncDecision(tenantID, decision string, replayed bool)
+}
+
 type EvaluateRequest struct {
 	EventID   string  `json:"event_id"`
 	TenantID  string  `json:"tenant_id"`
@@ -58,6 +62,7 @@ type Service struct {
 	repo       Repository
 	idemStore  *idempotency.Store
 	velLimiter *velocity.Limiter
+	metrics    MetricsRecorder
 }
 
 func NewService(repo Repository, idemStore *idempotency.Store, velLimiter *velocity.Limiter) *Service {
@@ -66,6 +71,11 @@ func NewService(repo Repository, idemStore *idempotency.Store, velLimiter *veloc
 		idemStore:  idemStore,
 		velLimiter: velLimiter,
 	}
+}
+
+func (s *Service) WithMetrics(m MetricsRecorder) *Service {
+	s.metrics = m
+	return s
 }
 
 func (s *Service) Evaluate(ctx context.Context, idemKey string, rawBody []byte, req EvaluateRequest) (Result, error) {
@@ -77,6 +87,12 @@ func (s *Service) Evaluate(ctx context.Context, idemKey string, rawBody []byte, 
 	}
 
 	if stored.Found {
+		if s.metrics != nil {
+			var cached EvaluateResponse
+			if err := json.Unmarshal(stored.ResponseBody, &cached); err == nil && cached.Decision != "" {
+				s.metrics.IncDecision(req.TenantID, cached.Decision, true)
+			}
+		}
 		return Result{
 			StatusCode: stored.ResponseCode,
 			Body:       stored.ResponseBody,
@@ -118,6 +134,10 @@ func (s *Service) Evaluate(ctx context.Context, idemKey string, rawBody []byte, 
 	if err := s.repo.SaveAuditWithOutbox(ctx, audit, outboxEvt); err != nil {
 		_ = s.idemStore.Complete(ctx, idemKey, "FAILED", http.StatusInternalServerError, json.RawMessage(`{"error":"failed to persist audit decision"}`))
 		return Result{}, ErrAuditPersistFailed
+	}
+
+	if s.metrics != nil {
+		s.metrics.IncDecision(req.TenantID, decision, false)
 	}
 
 	resp := EvaluateResponse{
