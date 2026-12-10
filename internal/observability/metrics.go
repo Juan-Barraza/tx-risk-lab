@@ -15,6 +15,7 @@ type Metrics struct {
 	decisionsTotal      *prometheus.CounterVec
 	outboxEventsTotal   *prometheus.CounterVec
 	circuitBreakerState prometheus.Gauge
+	rateLimitTotal      *prometheus.CounterVec
 }
 
 func NewMetrics() *Metrics {
@@ -66,6 +67,14 @@ func NewMetrics() *Metrics {
 				Help:      "Current circuit breaker state (0=CLOSED, 1=HALF_OPEN, 2=OPEN).",
 			},
 		),
+		rateLimitTotal: prometheus.NewCounterVec(
+			prometheus.CounterOpts{
+				Namespace: "txrisk",
+				Name:      "rate_limit_requests_total",
+				Help:      "Total rate limiting request",
+			},
+			[]string{"result"},
+		),
 	}
 
 	reg.MustRegister(
@@ -74,6 +83,7 @@ func NewMetrics() *Metrics {
 		m.decisionsTotal,
 		m.outboxEventsTotal,
 		m.circuitBreakerState,
+		m.rateLimitTotal,
 	)
 
 	return m
@@ -100,6 +110,13 @@ func (m *Metrics) IncOutboxEvent(result string) {
 		return
 	}
 	m.outboxEventsTotal.WithLabelValues(result).Inc()
+}
+
+func (m *Metrics) IncRateLimit(result string) {
+	if m == nil {
+		return
+	}
+	m.rateLimitTotal.WithLabelValues(result).Inc()
 }
 
 func (m *Metrics) SetCircuitBreakerState(state float64) {
