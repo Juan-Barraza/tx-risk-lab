@@ -18,6 +18,12 @@ const (
 	EventTypeDecisionEvaluated = "decision.evaluated"
 )
 
+const (
+	PolicyFailClosed    = "fail_closed"
+	PolicyFailOpen      = "fail_open"
+	PolicyDegradeReview = "degrade_review"
+)
+
 var (
 	ErrVelocityUnavailable = errors.New("velocity check unavailable")
 	ErrAuditPersistFailed  = errors.New("failed to persist audit decision")
@@ -59,10 +65,11 @@ type Result struct {
 }
 
 type Service struct {
-	repo       Repository
-	idemStore  *idempotency.Store
-	velLimiter *velocity.Limiter
-	metrics    MetricsRecorder
+	repo          Repository
+	idemStore     *idempotency.Store
+	velLimiter    *velocity.Limiter
+	metrics       MetricsRecorder
+	failurePolicy string
 }
 
 func NewService(repo Repository, idemStore *idempotency.Store, velLimiter *velocity.Limiter) *Service {
@@ -75,6 +82,13 @@ func NewService(repo Repository, idemStore *idempotency.Store, velLimiter *veloc
 
 func (s *Service) WithMetrics(m MetricsRecorder) *Service {
 	s.metrics = m
+	return s
+}
+
+func (s *Service) WithFailurePolicy(policy string) *Service {
+	if policy != "" {
+		s.failurePolicy = policy
+	}
 	return s
 }
 
@@ -100,17 +114,29 @@ func (s *Service) Evaluate(ctx context.Context, idemKey string, rawBody []byte, 
 	}
 
 	now := time.Now().UTC()
-	velRes, err := s.velLimiter.RecordAndCheck(ctx, req.TenantID, req.AccountID, req.EventID, now)
-	if err != nil {
-		_ = s.idemStore.Complete(ctx, idemKey, "FAILED", http.StatusServiceUnavailable, json.RawMessage(`{"error":"velocity check unavailable"}`))
-		return Result{}, ErrVelocityUnavailable
-	}
-
 	decision := "ALLOW"
 	reason := "within velocity limits"
-	if !velRes.Allowed {
-		decision = "REVIEW"
-		reason = "velocity threshold exceeded in window"
+	var velocityCount int64
+
+	velRes, err := s.velLimiter.RecordAndCheck(ctx, req.TenantID, req.AccountID, req.EventID, now)
+	if err != nil {
+		switch s.failurePolicy {
+		case PolicyFailOpen:
+			decision = "ALLOW"
+			reason = "velocity unavailable (fail-open)"
+		case PolicyDegradeReview:
+			decision = "REVIEW"
+			reason = "velocity unavailable (degraded to review)"
+		default:
+			_ = s.idemStore.Complete(ctx, idemKey, "FAILED", http.StatusServiceUnavailable, json.RawMessage(`{"error":"velocity check unavailable"}`))
+			return Result{}, ErrVelocityUnavailable
+		}
+	} else {
+		velocityCount = velRes.Count
+		if !velRes.Allowed {
+			decision = "REVIEW"
+			reason = "velocity threshold exceeded in window"
+		}
 	}
 
 	audit := AuditRecord{
@@ -119,7 +145,7 @@ func (s *Service) Evaluate(ctx context.Context, idemKey string, rawBody []byte, 
 		AccountID:   req.AccountID,
 		Amount:      req.Amount,
 		DeviceID:    req.DeviceID,
-		Velocity10m: velRes.Count,
+		Velocity10m: velocityCount,
 		Decision:    decision,
 		Reason:      reason,
 		CreatedAt:   now,
@@ -144,7 +170,7 @@ func (s *Service) Evaluate(ctx context.Context, idemKey string, rawBody []byte, 
 		EventID:     req.EventID,
 		Decision:    decision,
 		Reason:      reason,
-		Velocity10m: velRes.Count,
+		Velocity10m: velocityCount,
 	}
 	respBytes, _ := json.Marshal(resp)
 
