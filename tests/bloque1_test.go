@@ -100,7 +100,7 @@ func setupTestEnv(t *testing.T, maxTx int64) *testEnv {
 	}
 
 	router := gin.New()
-	routers.Setup(router, dbPool, rdb, cfg)
+	routers.Setup(router, dbPool, rdb, cfg, nil)
 
 	tenantID := fmt.Sprintf("tenant-test-%d", time.Now().UnixNano())
 
