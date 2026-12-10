@@ -13,10 +13,24 @@ import (
 	"github.com/Juan-Barraza/tx-risk-lab/internal/resilience"
 )
 
+type fakeMetrics struct {
+	events  map[string]int
+	cbState float64
+}
+
+func (m *fakeMetrics) IncOutboxEvent(result string) {
+	m.events[result]++
+}
+
+func (m *fakeMetrics) SetCircuitBreakerState(state float64) {
+	m.cbState = state
+}
+
 type fakeStore struct {
 	mu sync.Mutex
 
 	claimFn     func(ctx context.Context, limit int) ([]Event, error)
+	reclaimFn   func(ctx context.Context, staleAfter time.Duration) (int64, error)
 	markSentErr error
 	reschedErr  error
 	markFailErr error
@@ -25,6 +39,13 @@ type fakeStore struct {
 	sentIDs    []int64
 	reschedIDs []int64
 	failedIDs  []int64
+}
+
+func (f *fakeStore) ReclaimStuckEvents(ctx context.Context, staleAfter time.Duration) (int64, error) {
+	if f.reclaimFn != nil {
+		return f.reclaimFn(ctx, staleAfter)
+	}
+	return 0, nil
 }
 
 func (f *fakeStore) ClaimPendingBatch(ctx context.Context, limit int) ([]Event, error) {
@@ -285,4 +306,60 @@ func TestWorker_Run_TicksAndStopsOnCancel(t *testing.T) {
 	case <-time.After(500 * time.Millisecond):
 		t.Fatal("worker did not stop after context cancel")
 	}
+}
+
+func TestWorker_ProcessOnce_ReclaimAndMetrics(t *testing.T) {
+	cfg := validWorkerConfig()
+	cfg.StaleEventTimeout = time.Minute
+
+	t.Run("reclaims stuck events and records metrics", func(t *testing.T) {
+		store := &fakeStore{
+			reclaimFn: func(context.Context, time.Duration) (int64, error) {
+				return 2, nil
+			},
+			claimFn: func(context.Context, int) ([]Event, error) {
+				return []Event{{ID: 1, EventID: "evt-1", MaxAttempts: 3}}, nil
+			},
+		}
+		metrics := &fakeMetrics{events: make(map[string]int)}
+		cb, _ := resilience.NewCircuitBreaker(2, time.Second)
+
+		w, _ := NewWorker(store, &fakePublisher{}, cb, cfg, discardLogger())
+		w.WithMetrics(metrics)
+		w.ProcessOnce(context.Background())
+
+		if metrics.events["reclaimed"] != 2 || metrics.events["sent"] != 1 {
+			t.Fatalf("unexpected metrics: %+v", metrics.events)
+		}
+		if metrics.cbState != 0 {
+			t.Fatalf("expected cbState 0, got %v", metrics.cbState)
+		}
+	})
+
+	t.Run("reclaim error does not block batch processing", func(t *testing.T) {
+		store := &fakeStore{
+			reclaimFn: func(context.Context, time.Duration) (int64, error) {
+				return 0, errors.New("reclaim db error")
+			},
+			claimFn: func(context.Context, int) ([]Event, error) {
+				return []Event{{ID: 2, EventID: "evt-2", Attempts: 2, MaxAttempts: 3}}, nil
+			},
+		}
+		pub := &fakePublisher{
+			fn: func(context.Context, Event) error { return errors.New("502") },
+		}
+		metrics := &fakeMetrics{events: make(map[string]int)}
+		cb, _ := resilience.NewCircuitBreaker(1, time.Minute)
+
+		w, _ := NewWorker(store, pub, cb, cfg, discardLogger())
+		w.WithMetrics(metrics)
+		w.ProcessOnce(context.Background())
+
+		if metrics.events["dead_letter"] != 1 {
+			t.Fatalf("expected dead_letter=1, got %+v", metrics.events)
+		}
+		if metrics.cbState != 2 {
+			t.Fatalf("expected cbState 2 (OPEN), got %v", metrics.cbState)
+		}
+	})
 }

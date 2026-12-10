@@ -128,6 +128,17 @@ func (cb *CircuitBreaker) State() State {
 	return cb.state
 }
 
+func (cb *CircuitBreaker) StateCode() float64 {
+	switch cb.State() {
+	case StateHalfOpen:
+		return 1
+	case StateOpen:
+		return 2
+	default:
+		return 0
+	}
+}
+
 func (cb *CircuitBreaker) setState(state State) {
 	if cb.state == state {
 		return

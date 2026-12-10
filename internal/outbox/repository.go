@@ -3,11 +3,15 @@ package outbox
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+var ErrDeadLetterNotFound = errors.New("dead letter event not found")
 
 type Event struct {
 	ID            int64
@@ -17,8 +21,12 @@ type Event struct {
 	AggregateID   string
 	EventType     string
 	Payload       json.RawMessage
+	Status        string
 	Attempts      int
 	MaxAttempts   int
+	LastError     string
+	NextAttemptAt time.Time
+	CreatedAt     time.Time
 }
 
 type Repository struct {
@@ -151,4 +159,92 @@ func (r *Repository) Reschedule(
 	)
 
 	return err
+}
+
+func (r *Repository) ReclaimStuckEvents(ctx context.Context, staleAfter time.Duration) (int64, error) {
+	const query = `
+		UPDATE outbox_events
+		SET status = 'PENDING',
+		    next_attempt_at = NOW(),
+		    updated_at = NOW()
+		WHERE status = 'PROCESSING'
+		  AND updated_at < NOW() - ($1 * INTERVAL '1 millisecond')
+	`
+
+	tag, err := r.db.Exec(ctx, query, staleAfter.Milliseconds())
+	if err != nil {
+		return 0, fmt.Errorf("reclaim stuck events: %w", err)
+	}
+	return tag.RowsAffected(), nil
+}
+
+func (r *Repository) ListDeadLetters(ctx context.Context, limit int) ([]Event, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 50
+	}
+
+	const query = `
+		SELECT id, event_id, tenant_id, aggregate_type, aggregate_id, event_type, payload, status, attempts, max_attempts,
+		       COALESCE(last_error, ''), next_attempt_at, created_at
+		FROM outbox_events
+		WHERE status = 'DEAD_LETTER'
+		ORDER BY created_at DESC
+		LIMIT $1
+	`
+
+	rows, err := r.db.Query(ctx, query, limit)
+	if err != nil {
+		return nil, fmt.Errorf("list dead letters: %w", err)
+	}
+	defer rows.Close()
+
+	events := make([]Event, 0)
+	for rows.Next() {
+		var evt Event
+		if err := rows.Scan(
+			&evt.ID,
+			&evt.EventID,
+			&evt.TenantID,
+			&evt.AggregateType,
+			&evt.AggregateID,
+			&evt.EventType,
+			&evt.Payload,
+			&evt.Status,
+			&evt.Attempts,
+			&evt.MaxAttempts,
+			&evt.LastError,
+			&evt.NextAttemptAt,
+			&evt.CreatedAt,
+		); err != nil {
+			return nil, fmt.Errorf("scan dead letter: %w", err)
+		}
+		events = append(events, evt)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate dead letters: %w", err)
+	}
+
+	return events, nil
+}
+
+func (r *Repository) ReplayDeadLetter(ctx context.Context, eventID string) error {
+	const query = `
+		UPDATE outbox_events
+		SET status = 'PENDING',
+		    attempts = 0,
+		    last_error = NULL,
+		    next_attempt_at = NOW(),
+		    updated_at = NOW()
+		WHERE event_id = $1
+		  AND status = 'DEAD_LETTER'
+	`
+
+	tag, err := r.db.Exec(ctx, query, eventID)
+	if err != nil {
+		return fmt.Errorf("replay dead letter: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrDeadLetterNotFound
+	}
+	return nil
 }
