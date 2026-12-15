@@ -1,0 +1,8 @@
+aws_region           = "us-east-1"
+project_name         = "tx-risk-lab"
+environment          = "prod"
+bucket_name          = "bucket_name"
+vpc_cidr             = "10.0.0.0/16"
+single_nat_gateway   = false
+enable_custom_domain = false
+domain_name          = ""
