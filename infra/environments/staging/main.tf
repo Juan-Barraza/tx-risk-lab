@@ -152,3 +152,24 @@ module "observability" {
   alert_email               = var.alert_email
   rds_connections_threshold = var.rds_connections_alarm_threshold
 }
+
+module "cicd" {
+  source = "../../modules/cicd"
+
+  name_prefix                  = local.name_prefix
+  enable_cicd                  = var.enable_cicd
+  vpc_id                       = module.vpc.vpc_id
+  private_subnet_ids           = module.vpc.private_subnet_ids
+  instance_type                = var.cicd_instance_type
+  ami_architecture             = var.cicd_ami_architecture
+  root_volume_size_gb          = var.cicd_root_volume_size_gb
+  enable_sonarqube             = var.cicd_enable_sonarqube
+  enable_webhook_proxy         = var.cicd_enable_webhook_proxy
+  log_retention_days           = var.ecs_log_retention_days
+  ecr_repository_arn           = module.ecr.repository_arn
+  ecs_service_arns             = [module.ecs.service_arn]
+  ecs_pass_role_arns           = [module.ecs.execution_role_arn, module.ecs.task_role_arn]
+  enable_rds_migrations_access = var.cicd_enable_rds_migrations_access
+  rds_security_group_id        = module.rds.security_group_id
+  jenkins_image                = var.cicd_jenkins_image
+}

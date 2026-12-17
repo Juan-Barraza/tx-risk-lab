@@ -53,3 +53,15 @@ output "cloudwatch_dashboard_name" {
 output "alerts_sns_topic_arn" {
   value = module.observability.alerts_topic_arn
 }
+
+output "cicd_instance_id" {
+  value = module.cicd.instance_id
+}
+
+output "github_webhook_url" {
+  value = module.cicd.github_webhook_url
+}
+
+output "github_webhook_secret_arn" {
+  value = module.cicd.github_webhook_secret_arn
+}

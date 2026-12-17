@@ -273,3 +273,43 @@ variable "rds_connections_alarm_threshold" {
   type    = number
   default = 60
 }
+
+variable "enable_cicd" {
+  type    = bool
+  default = false
+}
+
+variable "cicd_instance_type" {
+  type    = string
+  default = "t3.medium"
+}
+
+variable "cicd_ami_architecture" {
+  type    = string
+  default = "x86_64"
+}
+
+variable "cicd_root_volume_size_gb" {
+  type    = number
+  default = 40
+}
+
+variable "cicd_enable_sonarqube" {
+  type    = bool
+  default = true
+}
+
+variable "cicd_enable_webhook_proxy" {
+  type    = bool
+  default = true
+}
+
+variable "cicd_enable_rds_migrations_access" {
+  type    = bool
+  default = false
+}
+variable "cicd_jenkins_image" {
+  description = "Imagen Docker de Jenkins con su tag"
+  type        = string
+  default     = "jenkins/jenkins:lts-jdk21"
+}

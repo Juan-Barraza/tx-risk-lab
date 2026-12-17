@@ -65,3 +65,15 @@ enable_extended_alarms          = false
 enable_log_metric_filters       = true
 alert_email                     = "" # En .tfvars local puedes poner tu correo para recibir alertas SNS
 rds_connections_alarm_threshold = 60
+
+
+# --- CI/CD (Jenkins + SonarQube privados + Webhook HTTPS via API Gateway/Lambda) ---
+enable_cicd                       = true
+cicd_instance_type                = "t3.medium"
+cicd_ami_architecture             = "x86_64"
+cicd_root_volume_size_gb          = 40
+cicd_enable_sonarqube             = true
+cicd_enable_webhook_proxy         = true
+cicd_enable_rds_migrations_access = false
+
+cicd_jenkins_image = "yourhub/jenkins:latest"

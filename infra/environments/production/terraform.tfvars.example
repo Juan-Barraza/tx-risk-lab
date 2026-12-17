@@ -71,3 +71,14 @@ enable_extended_alarms          = true
 enable_log_metric_filters       = true
 alert_email                     = "" # Email de guardia / ops en .tfvars local
 rds_connections_alarm_threshold = 120
+
+# --- CI/CD (centralizado en staging) ---
+enable_cicd                       = false
+cicd_instance_type                = "t3.medium"
+cicd_ami_architecture             = "x86_64"
+cicd_root_volume_size_gb          = 40
+cicd_enable_sonarqube             = false
+cicd_enable_webhook_proxy         = false
+cicd_enable_rds_migrations_access = false
+
+cicd_jenkins_image = "yourhub/jenkins:latest"
