@@ -1,0 +1,28 @@
+aws_region                  = "us-east-1"
+project_name                = "tx-risk-lab"
+environment                 = "prod"
+vpc_cidr                    = "10.1.0.0/16"
+single_nat_gateway          = false
+create_ecr                  = false
+
+enable_custom_domain        = true
+domain_name                 = "api.tudominio.com"
+
+secret_recovery_window_days = 7
+
+db_name                     = "tx_risk_db"
+db_username                 = "risk_admin"
+db_instance_class           = "db.t4g.small"
+db_multi_az                 = true
+db_backup_retention_period  = 7
+db_skip_final_snapshot      = false
+db_deletion_protection      = true
+
+redis_node_type             = "cache.t4g.micro"
+redis_num_cache_clusters    = 2
+enable_redis_tls            = false
+
+rate_limit_requests         = 60
+rate_limit_window           = "1m"
+rate_limit_fail_open        = true
+velocity_failure_policy     = "fail_closed"

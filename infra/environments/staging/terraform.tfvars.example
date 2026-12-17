@@ -1,0 +1,22 @@
+aws_region           = "us-east-1"
+project_name         = "tx-risk-lab"
+environment          = "prod"
+bucket_name          = "bucket_name"
+vpc_cidr             = "10.0.0.0/16"
+single_nat_gateway   = false
+enable_custom_domain = false
+domain_name          = ""
+
+db_name                  = "tx_risk_db"
+db_username              = "risk_admin"
+db_instance_class        = "db.t4g.micro"
+db_multi_az              = false
+
+redis_node_type          = "cache.t4g.micro"
+redis_num_cache_clusters = 1
+enable_redis_tls         = false
+
+rate_limit_requests      = 60
+rate_limit_window        = "1m"
+rate_limit_fail_open     = true
+velocity_failure_policy  = "degrade_review"

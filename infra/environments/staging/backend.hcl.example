@@ -1,0 +1,3 @@
+bucket = "tu-bucket-de-tfstate"
+key    = "tx-risk-lab/staging/terraform.tfstate"
+region = "us-east-1"
