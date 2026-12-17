@@ -45,3 +45,11 @@ output "ecs_service_name" {
 output "ecs_log_group_name" {
   value = module.ecs.log_group_name
 }
+
+output "cloudwatch_dashboard_name" {
+  value = module.observability.dashboard_name
+}
+
+output "alerts_sns_topic_arn" {
+  value = module.observability.alerts_topic_arn
+}

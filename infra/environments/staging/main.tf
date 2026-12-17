@@ -131,3 +131,24 @@ module "cloudfront" {
   domain_name            = var.domain_name
   route53_zone_name      = var.route53_zone_name
 }
+
+
+module "observability" {
+  source = "../../modules/observability"
+
+  name_prefix                = local.name_prefix
+  alb_arn_suffix             = module.alb.alb_arn_suffix
+  target_group_arn_suffix    = module.alb.target_group_arn_suffix
+  ecs_cluster_name           = module.ecs.cluster_name
+  ecs_service_name           = module.ecs.service_name
+  ecs_log_group_name         = module.ecs.log_group_name
+  rds_instance_id            = module.rds.db_instance_id
+  redis_replication_group_id = module.elasticache.replication_group_id
+
+  enable_dashboard          = var.enable_observability_dashboard
+  enable_alarms             = var.enable_observability_alarms
+  enable_extended_alarms    = var.enable_extended_alarms
+  enable_log_metric_filters = var.enable_log_metric_filters
+  alert_email               = var.alert_email
+  rds_connections_threshold = var.rds_connections_alarm_threshold
+}

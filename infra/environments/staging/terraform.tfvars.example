@@ -57,3 +57,11 @@ outbox_circuit_open_delay   = "30s"
 outbox_publish_timeout      = "5s"
 outbox_cb_failure_threshold = 5
 outbox_cb_reset_timeout     = "30s"
+
+# --- Observability ---
+enable_observability_dashboard  = true
+enable_observability_alarms     = true
+enable_extended_alarms          = false
+enable_log_metric_filters       = true
+alert_email                     = "" # En .tfvars local puedes poner tu correo para recibir alertas SNS
+rds_connections_alarm_threshold = 60

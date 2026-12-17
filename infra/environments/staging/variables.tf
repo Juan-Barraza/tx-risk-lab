@@ -242,3 +242,34 @@ variable "outbox_cb_reset_timeout" {
   type    = string
   default = "30s"
 }
+variable "enable_observability_dashboard" {
+  type    = bool
+  default = true
+}
+
+variable "enable_observability_alarms" {
+  type    = bool
+  default = true
+}
+
+variable "enable_extended_alarms" {
+  description = "false en staging (6 alarmas core); true en production (10 alarmas)"
+  type        = bool
+  default     = false
+}
+
+variable "enable_log_metric_filters" {
+  type    = bool
+  default = true
+}
+
+variable "alert_email" {
+  description = "Email opcional para alertas de CloudWatch via SNS"
+  type        = string
+  default     = ""
+}
+
+variable "rds_connections_alarm_threshold" {
+  type    = number
+  default = 60
+}
