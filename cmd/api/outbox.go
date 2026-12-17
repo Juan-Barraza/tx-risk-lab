@@ -25,7 +25,7 @@ func startOutboxWorker(
 ) (func(), error) {
 	repo := outbox.NewRepository(dbPool)
 
-	publisher, err := buildOutboxPublisher(cfg, logger)
+	publisher, err := buildOutboxPublisher(ctx, cfg, logger)
 	if err != nil {
 		return nil, err
 	}
@@ -59,16 +59,45 @@ func startOutboxWorker(
 	return wg.Wait, nil
 }
 
-func buildOutboxPublisher(cfg config.Config, logger *slog.Logger) (outbox.Publisher, error) {
-	if cfg.OutboxWebhookURL != "" {
+func buildOutboxPublisher(ctx context.Context, cfg config.Config, logger *slog.Logger) (outbox.Publisher, error) {
+	mode := cfg.OutboxPublisher
+	if mode == "" {
+		switch {
+		case cfg.OutboxSQSQueueURL != "":
+			mode = "sqs"
+		case cfg.OutboxWebhookURL != "":
+			mode = "webhook"
+		default:
+			mode = "log"
+		}
+	}
+
+	switch mode {
+	case "sqs":
+		sqsClient, err := outbox.NewSQSClient(ctx, cfg.AWSRegion, cfg.OutboxSQSEndpoint)
+		if err != nil {
+			return nil, fmt.Errorf("sqs client init: %w", err)
+		}
+		pub, err := outbox.NewSQSPublisher(cfg.OutboxSQSQueueURL, sqsClient)
+		if err != nil {
+			return nil, fmt.Errorf("sqs publisher init: %w", err)
+		}
+		logger.Info("outbox publisher configured", "mode", "sqs", "queue_url", cfg.OutboxSQSQueueURL)
+		return pub, nil
+
+	case "webhook":
 		pub, err := outbox.NewHTTPWebhookPublisher(cfg.OutboxWebhookURL, &http.Client{})
 		if err != nil {
 			return nil, fmt.Errorf("webhook publisher init: %w", err)
 		}
 		logger.Info("outbox publisher configured", "mode", "webhook", "url", cfg.OutboxWebhookURL)
 		return pub, nil
-	}
 
-	logger.Info("outbox publisher configured", "mode", "log")
-	return outbox.NewLogPublisher(logger), nil
+	case "log":
+		logger.Info("outbox publisher configured", "mode", "log")
+		return outbox.NewLogPublisher(logger), nil
+
+	default:
+		return nil, fmt.Errorf("unsupported outbox publisher mode: %q", mode)
+	}
 }

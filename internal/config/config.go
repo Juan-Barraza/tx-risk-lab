@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -22,6 +23,10 @@ type Config struct {
 	RedisDB                  int
 	VelocityWindow           time.Duration
 	VelocityMaxTx            int64
+	AWSRegion                string
+	OutboxPublisher          string
+	OutboxSQSQueueURL        string
+	OutboxSQSEndpoint        string
 	OutboxWebhookURL         string
 	OutboxPollInterval       time.Duration
 	OutboxBatchSize          int
@@ -114,6 +119,13 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("invalid VELOCITY_FAILURE_POLICY: %q", velPolicy)
 	}
 
+	outboxPublisher := strings.ToLower(strings.TrimSpace(os.Getenv("OUTBOX_PUBLISHER")))
+	switch outboxPublisher {
+	case "", "sqs", "webhook", "log":
+	default:
+		return Config{}, fmt.Errorf("invalid OUTBOX_PUBLISHER: %q (allowed: sqs, webhook, log)", outboxPublisher)
+	}
+
 	cfg := Config{
 		AppEnv:                   getEnv("APP_ENV", "local"),
 		AppPort:                  getEnv("APP_PORT", "8080"),
@@ -129,7 +141,11 @@ func Load() (Config, error) {
 		RedisDB:                  redisDB,
 		VelocityWindow:           time.Duration(windowMin) * time.Minute,
 		VelocityMaxTx:            maxTx,
-		OutboxWebhookURL:         os.Getenv("OUTBOX_WEBHOOK_URL"),
+		AWSRegion:                strings.TrimSpace(os.Getenv("AWS_REGION")),
+		OutboxPublisher:          outboxPublisher,
+		OutboxSQSQueueURL:        strings.TrimSpace(os.Getenv("OUTBOX_SQS_QUEUE_URL")),
+		OutboxSQSEndpoint:        strings.TrimSpace(os.Getenv("OUTBOX_SQS_ENDPOINT")),
+		OutboxWebhookURL:         strings.TrimSpace(os.Getenv("OUTBOX_WEBHOOK_URL")),
 		OutboxPollInterval:       pollInterval,
 		OutboxBatchSize:          batchSize,
 		OutboxBaseBackoff:        baseBackoff,
