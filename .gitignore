@@ -24,3 +24,5 @@ crash.log
 !*.tfvars.example
 backend.hcl
 .terraform.lock.hcl
+
+infra/modules/cicd/.build/
