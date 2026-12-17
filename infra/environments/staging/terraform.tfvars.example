@@ -1,22 +1,59 @@
-aws_region           = "us-east-1"
-project_name         = "tx-risk-lab"
-environment          = "prod"
-bucket_name          = "bucket_name"
-vpc_cidr             = "10.0.0.0/16"
-single_nat_gateway   = false
-enable_custom_domain = false
-domain_name          = ""
+# --- Core ---
+aws_region         = "us-east-1"
+project_name       = "tx-risk-lab"
+environment        = "staging"
+vpc_cidr           = "10.0.0.0/16"
+single_nat_gateway = false
 
-db_name                  = "tx_risk_db"
-db_username              = "risk_admin"
-db_instance_class        = "db.t4g.micro"
-db_multi_az              = false
+# --- Edge (ALB + CloudFront sin dominio) ---
+enable_custom_domain               = false
+domain_name                        = ""
+route53_zone_name                  = ""
+alb_certificate_arn                = ""
+restrict_to_cloudfront_prefix_list = true
+alb_enable_deletion_protection     = false
+cloudfront_price_class             = "PriceClass_100"
 
+# --- RDS PostgreSQL ---
+db_name           = "tx_risk_db"
+db_username       = "risk_admin"
+db_sslmode        = "require"
+db_instance_class = "db.t4g.micro"
+db_multi_az       = false
+
+# --- ElastiCache Redis ---
 redis_node_type          = "cache.t4g.micro"
 redis_num_cache_clusters = 1
 enable_redis_tls         = false
 
-rate_limit_requests      = 60
-rate_limit_window        = "1m"
-rate_limit_fail_open     = true
-velocity_failure_policy  = "degrade_review"
+# --- ECS Fargate ---
+api_container_port               = 8080
+api_image_tag                    = "latest"
+ecs_task_cpu                     = 256
+ecs_task_memory                  = 512
+ecs_desired_count                = 1
+ecs_min_capacity                 = 1
+ecs_max_capacity                 = 4
+ecs_enable_container_insights    = false
+ecs_enable_execute_command       = true
+ecs_enable_request_count_scaling = true
+ecs_log_retention_days           = 7
+
+# --- App Config: Velocity & Rate Limit ---
+velocity_window_minutes = 5
+velocity_max_tx         = 5
+velocity_failure_policy = "degrade_review"
+rate_limit_requests     = 60
+rate_limit_window       = "1m"
+rate_limit_fail_open    = true
+
+# --- App Config: Outbox & Circuit Breaker ---
+outbox_webhook_url          = "" # Ej: https://tu-endpoint-receptor.example.com/webhooks/risk
+outbox_poll_interval        = "5s"
+outbox_batch_size           = 50
+outbox_base_backoff         = "2s"
+outbox_max_backoff          = "60s"
+outbox_circuit_open_delay   = "30s"
+outbox_publish_timeout      = "5s"
+outbox_cb_failure_threshold = 5
+outbox_cb_reset_timeout     = "30s"

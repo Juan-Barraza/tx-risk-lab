@@ -24,11 +24,22 @@ module "secrets" {
   recovery_window_in_days = var.secret_recovery_window_days
 
   app_config = {
-    db_sslmode              = "require"
-    rate_limit_requests     = tostring(var.rate_limit_requests)
-    rate_limit_window       = var.rate_limit_window
-    rate_limit_fail_open    = tostring(var.rate_limit_fail_open)
-    velocity_failure_policy = var.velocity_failure_policy
+    db_sslmode                  = "require"
+    rate_limit_requests         = tostring(var.rate_limit_requests)
+    rate_limit_window           = var.rate_limit_window
+    rate_limit_fail_open        = tostring(var.rate_limit_fail_open)
+    velocity_failure_policy     = var.velocity_failure_policy
+    rate_limit_requests         = tostring(var.rate_limit_requests)
+    rate_limit_window           = var.rate_limit_window
+    rate_limit_fail_open        = tostring(var.rate_limit_fail_open)
+    outbox_poll_interval        = var.outbox_poll_interval
+    outbox_batch_size           = tostring(var.outbox_batch_size)
+    outbox_base_backoff         = var.outbox_base_backoff
+    outbox_max_backoff          = var.outbox_max_backoff
+    outbox_circuit_open_delay   = var.outbox_circuit_open_delay
+    outbox_publish_timeout      = var.outbox_publish_timeout
+    outbox_cb_failure_threshold = tostring(var.outbox_cb_failure_threshold)
+    outbox_cb_reset_timeout     = var.outbox_cb_reset_timeout
   }
 }
 
@@ -58,4 +69,66 @@ module "elasticache" {
   num_cache_clusters         = var.redis_num_cache_clusters
   transit_encryption_enabled = var.enable_redis_tls
   auth_token                 = module.secrets.redis_auth_token
+}
+
+module "alb" {
+  source = "../../modules/alb"
+
+  name_prefix                        = local.name_prefix
+  vpc_id                             = module.vpc.vpc_id
+  public_subnet_ids                  = module.vpc.public_subnet_ids
+  target_port                        = var.api_container_port
+  origin_verify_value                = module.secrets.origin_verify_value
+  alb_certificate_arn                = var.alb_certificate_arn
+  restrict_to_cloudfront_prefix_list = var.restrict_to_cloudfront_prefix_list
+  enable_deletion_protection         = var.alb_enable_deletion_protection
+}
+
+module "ecs" {
+  source = "../../modules/ecs"
+
+  name_prefix                  = local.name_prefix
+  vpc_id                       = module.vpc.vpc_id
+  private_subnet_ids           = module.vpc.private_subnet_ids
+  alb_security_group_id        = module.alb.security_group_id
+  alb_arn_suffix               = module.alb.alb_arn_suffix
+  target_group_arn             = module.alb.target_group_arn
+  target_group_arn_suffix      = module.alb.target_group_arn_suffix
+  rds_security_group_id        = module.rds.security_group_id
+  app_env                      = var.environment
+  outbox_webhook_url           = var.outbox_webhook_url
+  rds_host                     = module.rds.db_address
+  rds_port                     = module.rds.db_port
+  redis_security_group_id      = module.elasticache.security_group_id
+  redis_host                   = module.elasticache.redis_host
+  redis_port                   = module.elasticache.redis_port
+  enable_redis_tls             = var.enable_redis_tls
+  db_credentials_secret_arn    = module.secrets.db_credentials_secret_arn
+  redis_auth_secret_arn        = module.secrets.redis_auth_secret_arn
+  ssm_parameter_arns           = module.secrets.ssm_parameter_arns
+  ecr_repository_url           = data.aws_ecr_repository.api_repository.repository_url
+  image_tag                    = var.api_image_tag
+  container_port               = var.api_container_port
+  task_cpu                     = var.ecs_task_cpu
+  task_memory                  = var.ecs_task_memory
+  desired_count                = var.ecs_desired_count
+  min_capacity                 = var.ecs_min_capacity
+  max_capacity                 = var.ecs_max_capacity
+  enable_container_insights    = var.ecs_enable_container_insights
+  enable_execute_command       = var.ecs_enable_execute_command
+  enable_request_count_scaling = var.ecs_enable_request_count_scaling
+  log_retention_days           = var.ecs_log_retention_days
+}
+
+module "cloudfront" {
+  source = "../../modules/cloudfront"
+
+  name_prefix            = local.name_prefix
+  alb_dns_name           = module.alb.alb_dns_name
+  origin_verify_value    = module.secrets.origin_verify_value
+  origin_protocol_policy = var.alb_certificate_arn != "" ? "https-only" : "http-only"
+  price_class            = var.cloudfront_price_class
+  enable_custom_domain   = var.enable_custom_domain
+  domain_name            = var.domain_name
+  route53_zone_name      = var.route53_zone_name
 }

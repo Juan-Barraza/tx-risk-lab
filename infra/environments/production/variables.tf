@@ -102,6 +102,147 @@ variable "velocity_failure_policy" {
   default = "degrade_review"
 }
 
+variable "route53_zone_name" {
+  description = "Zona hospedada de Route 53 (solo cuando enable_custom_domain = true)"
+  type        = string
+  default     = ""
+}
+
+variable "alb_certificate_arn" {
+  description = "Certificado ACM regional opcional para HTTPS entre CloudFront y ALB"
+  type        = string
+  default     = ""
+}
+
+variable "restrict_to_cloudfront_prefix_list" {
+  type    = bool
+  default = true
+}
+
+variable "alb_enable_deletion_protection" {
+  type    = bool
+  default = false
+}
+
+variable "api_container_port" {
+  type    = number
+  default = 8080
+}
+
+variable "api_image_tag" {
+  type    = string
+  default = "latest"
+}
+
+variable "ecs_task_cpu" {
+  type    = number
+  default = 256
+}
+
+variable "ecs_task_memory" {
+  type    = number
+  default = 512
+}
+
+variable "ecs_desired_count" {
+  type    = number
+  default = 1
+}
+
+variable "ecs_min_capacity" {
+  type    = number
+  default = 1
+}
+
+variable "ecs_max_capacity" {
+  type    = number
+  default = 4
+}
+
+variable "ecs_enable_container_insights" {
+  type    = bool
+  default = false
+}
+
+variable "ecs_enable_execute_command" {
+  type    = bool
+  default = true
+}
+
+variable "ecs_enable_request_count_scaling" {
+  type    = bool
+  default = true
+}
+
+variable "ecs_log_retention_days" {
+  type    = number
+  default = 7
+}
+
+variable "cloudfront_price_class" {
+  type    = string
+  default = "PriceClass_100"
+}
+
+variable "db_sslmode" {
+  type    = string
+  default = "require"
+}
+
+variable "velocity_window_minutes" {
+  type    = number
+  default = 5
+}
+
+variable "velocity_max_tx" {
+  type    = number
+  default = 5
+}
+
+variable "outbox_webhook_url" {
+  type    = string
+  default = ""
+}
+
+variable "outbox_poll_interval" {
+  type    = string
+  default = "5s"
+}
+
+variable "outbox_batch_size" {
+  type    = number
+  default = 50
+}
+
+variable "outbox_base_backoff" {
+  type    = string
+  default = "2s"
+}
+
+variable "outbox_max_backoff" {
+  type    = string
+  default = "60s"
+}
+
+variable "outbox_circuit_open_delay" {
+  type    = string
+  default = "30s"
+}
+
+variable "outbox_publish_timeout" {
+  type    = string
+  default = "5s"
+}
+
+variable "outbox_cb_failure_threshold" {
+  type    = number
+  default = 5
+}
+
+variable "outbox_cb_reset_timeout" {
+  type    = string
+  default = "30s"
+}
 
 
 // extra variables

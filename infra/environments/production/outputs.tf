@@ -25,3 +25,23 @@ output "redis_host" {
 output "db_credentials_secret_arn" {
   value = module.secrets.db_credentials_secret_arn
 }
+
+output "api_url" {
+  value = module.cloudfront.api_url
+}
+
+output "alb_dns_name" {
+  value = module.alb.alb_dns_name
+}
+
+output "ecs_cluster_name" {
+  value = module.ecs.cluster_name
+}
+
+output "ecs_service_name" {
+  value = module.ecs.service_name
+}
+
+output "ecs_log_group_name" {
+  value = module.ecs.log_group_name
+}
