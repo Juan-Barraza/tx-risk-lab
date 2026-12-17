@@ -163,3 +163,20 @@ variable "outbox_webhook_url" {
   type        = string
   default     = ""
 }
+
+variable "outbox_publisher" {
+  description = "Selector del publisher: sqs, webhook, log o vacio (autodetecta)"
+  type        = string
+  default     = ""
+}
+
+variable "outbox_sqs_queue_url" {
+  type    = string
+  default = ""
+}
+
+variable "outbox_sqs_queue_arn" {
+  description = "ARN de la cola SQS para otorgar permiso sqs:SendMessage al task role"
+  type        = string
+  default     = ""
+}

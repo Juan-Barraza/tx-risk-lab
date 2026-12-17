@@ -98,3 +98,24 @@ variable "redis_cpu_threshold" {
   type    = number
   default = 75
 }
+
+variable "sqs_queue_name" {
+  type    = string
+  default = ""
+}
+
+variable "sqs_dlq_name" {
+  type    = string
+  default = ""
+}
+
+variable "sqs_dlq_visible_threshold" {
+  type    = number
+  default = 1
+}
+
+variable "sqs_oldest_message_age_seconds" {
+  description = "Edad maxima en segundos antes de alertar estancamiento en la cola principal (solo prod/extendidas)"
+  type        = number
+  default     = 900
+}

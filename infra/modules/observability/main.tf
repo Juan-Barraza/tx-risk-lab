@@ -4,9 +4,45 @@ locals {
   metric_namespace      = "${var.name_prefix}/Application"
   redis_primary_node_id = "${var.redis_replication_group_id}-001"
   alarm_actions         = var.enable_alarms ? [aws_sns_topic.alerts_topic[0].arn] : []
+
+  sqs_dashboard_widgets = var.sqs_queue_name != "" && var.sqs_dlq_name != "" ? [
+    {
+      type   = "metric"
+      x      = 0
+      y      = 24
+      width  = 12
+      height = 6
+      properties = {
+        title  = "SQS Outbox - Mensajes Enviados y Visibles"
+        region = data.aws_region.current.region
+        period = 60
+        metrics = [
+          ["AWS/SQS", "NumberOfMessagesSent", "QueueName", var.sqs_queue_name, { stat = "Sum", label = "Sent" }],
+          [".", "NumberOfMessagesDeleted", ".", ".", { stat = "Sum", label = "Deleted" }],
+          [".", "ApproximateNumberOfMessagesVisible", ".", ".", { stat = "Maximum", yAxis = "right", label = "Visible (Backlog)" }]
+        ]
+      }
+    },
+    {
+      type   = "metric"
+      x      = 12
+      y      = 24
+      width  = 12
+      height = 6
+      properties = {
+        title  = "SQS Outbox - Edad del Mensaje y DLQ"
+        region = data.aws_region.current.region
+        period = 60
+        metrics = [
+          ["AWS/SQS", "ApproximateAgeOfOldestMessage", "QueueName", var.sqs_queue_name, { stat = "Maximum", label = "Oldest Age (s)" }],
+          [".", "ApproximateNumberOfMessagesVisible", "QueueName", var.sqs_dlq_name, { stat = "Maximum", yAxis = "right", label = "DLQ Visible" }]
+        ]
+      }
+    }
+  ] : []
 }
 
-#  SNS Topic para alertas
+# SNS Topic para alertas
 resource "aws_sns_topic" "alerts_topic" {
   count = var.enable_alarms ? 1 : 0
 
@@ -25,7 +61,7 @@ resource "aws_sns_topic_subscription" "alerts_email" {
   endpoint  = var.alert_email
 }
 
-#  Metric Filters sobre logs de slog en ECS
+# Metric Filters sobre logs de slog en ECS
 resource "aws_cloudwatch_log_metric_filter" "api_error_logs" {
   count = var.enable_log_metric_filters ? 1 : 0
 
@@ -56,7 +92,7 @@ resource "aws_cloudwatch_log_metric_filter" "outbox_circuit_open_logs" {
   }
 }
 
-# ALARMAS CORE (6) - Activas en staging y production
+# ALARMAS CORE (7) - Activas en staging y production
 resource "aws_cloudwatch_metric_alarm" "alb_target_5xx" {
   count = var.enable_alarms ? 1 : 0
 
@@ -193,7 +229,29 @@ resource "aws_cloudwatch_metric_alarm" "rds_high_connections" {
   ok_actions    = local.alarm_actions
 }
 
-# ALARMAS EXTENDIDAS (4) - Activadas con enable_extended_alarms = true (prod)
+resource "aws_cloudwatch_metric_alarm" "sqs_dlq_messages" {
+  count = var.enable_alarms && var.sqs_dlq_name != "" ? 1 : 0
+
+  alarm_name          = "${var.name_prefix}-sqs-dlq-messages"
+  alarm_description   = "Hay mensajes visibles en la DLQ de eventos Outbox"
+  namespace           = "AWS/SQS"
+  metric_name         = "ApproximateNumberOfMessagesVisible"
+  statistic           = "Maximum"
+  period              = 60
+  evaluation_periods  = 1
+  threshold           = var.sqs_dlq_visible_threshold
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  treat_missing_data  = "notBreaching"
+
+  dimensions = {
+    QueueName = var.sqs_dlq_name
+  }
+
+  alarm_actions = local.alarm_actions
+  ok_actions    = local.alarm_actions
+}
+
+# ALARMAS EXTENDIDAS (5) - Activadas con enable_extended_alarms = true (prod)
 resource "aws_cloudwatch_metric_alarm" "ecs_high_memory" {
   count = var.enable_alarms && var.enable_extended_alarms ? 1 : 0
 
@@ -279,14 +337,36 @@ resource "aws_cloudwatch_metric_alarm" "outbox_circuit_open" {
   ok_actions    = local.alarm_actions
 }
 
-# DASHBOARD OPERATIVO UNIFICADO (ALB + ECS + LOGS + RDS + REDIS)
+resource "aws_cloudwatch_metric_alarm" "sqs_oldest_message_age" {
+  count = var.enable_alarms && var.enable_extended_alarms && var.sqs_queue_name != "" ? 1 : 0
+
+  alarm_name          = "${var.name_prefix}-sqs-oldest-message-age"
+  alarm_description   = "Mensajes envejeciendo en la cola principal de Outbox (consumidor lento o detenido)"
+  namespace           = "AWS/SQS"
+  metric_name         = "ApproximateAgeOfOldestMessage"
+  statistic           = "Maximum"
+  period              = 300
+  evaluation_periods  = 2
+  threshold           = var.sqs_oldest_message_age_seconds
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+
+  dimensions = {
+    QueueName = var.sqs_queue_name
+  }
+
+  alarm_actions = local.alarm_actions
+  ok_actions    = local.alarm_actions
+}
+
+# DASHBOARD OPERATIVO UNIFICADO (ALB + ECS + LOGS + RDS + REDIS + SQS)
 resource "aws_cloudwatch_dashboard" "operations_dashboard" {
   count = var.enable_dashboard ? 1 : 0
 
   dashboard_name = "${var.name_prefix}-operations"
 
   dashboard_body = jsonencode({
-    widgets = [
+    widgets = concat([
       {
         type   = "metric"
         x      = 0
@@ -430,6 +510,6 @@ resource "aws_cloudwatch_dashboard" "operations_dashboard" {
           ]
         }
       }
-    ]
+    ], local.sqs_dashboard_widgets)
   })
 }

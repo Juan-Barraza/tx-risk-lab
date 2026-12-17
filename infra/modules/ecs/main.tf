@@ -2,14 +2,17 @@ data "aws_region" "current" {}
 
 locals {
   base_environment = {
-    GIN_MODE   = "release"
-    APP_ENV    = var.app_env
-    PORT       = tostring(var.container_port)
-    DB_HOST    = var.rds_host
-    DB_PORT    = tostring(var.rds_port)
-    REDIS_HOST = var.redis_host
-    REDIS_PORT = tostring(var.redis_port)
-    OUTBOX_WEBHOOK_URL = var.outbox_webhook_url
+    GIN_MODE             = "release"
+    APP_ENV              = var.app_env
+    PORT                 = tostring(var.container_port)
+    AWS_REGION           = data.aws_region.current.region
+    DB_HOST              = var.rds_host
+    DB_PORT              = tostring(var.rds_port)
+    REDIS_HOST           = var.redis_host
+    REDIS_PORT           = tostring(var.redis_port)
+    OUTBOX_PUBLISHER     = var.outbox_publisher
+    OUTBOX_SQS_QUEUE_URL = var.outbox_sqs_queue_url
+    OUTBOX_WEBHOOK_URL   = var.outbox_webhook_url
   }
 
   merged_environment = [
@@ -101,7 +104,7 @@ resource "aws_vpc_security_group_egress_rule" "alb_to_ecs_egress" {
 
 resource "aws_vpc_security_group_egress_rule" "ecs_tasks_outbound" {
   security_group_id = aws_security_group.ecs_tasks_sg.id
-  description       = "Salida HTTPS/DB/Redis/SSM/ECR via NAT y S3 Endpoint"
+  description       = "Salida HTTPS/DB/Redis/SSM/ECR/SQS via NAT y S3 Endpoint"
   cidr_ipv4         = "0.0.0.0/0"
   ip_protocol       = "-1"
 }
@@ -172,7 +175,7 @@ resource "aws_iam_role_policy" "ecs_execution_secrets" {
   })
 }
 
-# --- IAM Task Role (permisos de runtime + canales SSM para ECS Exec) ---
+# --- IAM Task Role (permisos de runtime: SSM Exec + SQS Outbox) ---
 resource "aws_iam_role" "ecs_task_role" {
   name = "${var.name_prefix}-ecs-task-role"
 
@@ -207,6 +210,25 @@ resource "aws_iam_role_policy" "ecs_task_ssm_exec" {
           "ssmmessages:OpenDataChannel"
         ]
         Resource = "*"
+      }
+    ]
+  })
+}
+
+resource "aws_iam_role_policy" "ecs_task_sqs_publish" {
+  count = var.outbox_sqs_queue_arn != "" ? 1 : 0
+
+  name = "${var.name_prefix}-ecs-task-sqs-publish"
+  role = aws_iam_role.ecs_task_role.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "AllowOutboxSendMessage"
+        Effect   = "Allow"
+        Action   = ["sqs:SendMessage"]
+        Resource = var.outbox_sqs_queue_arn
       }
     ]
   })
