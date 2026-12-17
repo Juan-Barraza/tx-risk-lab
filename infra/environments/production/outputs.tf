@@ -65,3 +65,12 @@ output "github_webhook_url" {
 output "github_webhook_secret_arn" {
   value = module.cicd.github_webhook_secret_arn
 }
+
+
+output "sqs_outbox_queue_url" {
+  value = module.sqs.queue_url
+}
+
+output "sqs_outbox_dlq_url" {
+  value = module.sqs.dlq_url
+}

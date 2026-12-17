@@ -313,3 +313,27 @@ variable "cicd_jenkins_image" {
   type        = string
   default     = "jenkins/jenkins:lts-jdk21"
 }
+
+variable "enable_sqs" {
+  description = "Habilita la cola SQS principal y su DLQ para el Outbox Worker"
+  type        = bool
+  default     = true
+}
+
+variable "sqs_fifo_queue" {
+  description = "false = Standard (throughput libre para k6); true = FIFO (orden por TenantID y deduplicacion por EventID)"
+  type        = bool
+  default     = false
+}
+
+variable "sqs_message_retention_seconds" {
+  description = "Retencion de mensajes en la cola principal en segundos (345600 = 4 dias, 1209600 = 14 dias)"
+  type        = number
+  default     = 345600
+}
+
+variable "outbox_publisher" {
+  description = "Modo del publisher del Outbox: sqs, webhook, log o vacio para autodetectar"
+  type        = string
+  default     = "sqs"
+}

@@ -83,6 +83,16 @@ module "alb" {
   enable_deletion_protection         = var.alb_enable_deletion_protection
 }
 
+module "sqs" {
+  source = "../../modules/sqs"
+
+  name_prefix               = local.name_prefix
+  enable_sqs                = var.enable_sqs
+  fifo_queue                = var.sqs_fifo_queue
+  message_retention_seconds = var.sqs_message_retention_seconds
+}
+
+
 module "ecs" {
   source = "../../modules/ecs"
 
@@ -117,6 +127,9 @@ module "ecs" {
   enable_execute_command       = var.ecs_enable_execute_command
   enable_request_count_scaling = var.ecs_enable_request_count_scaling
   log_retention_days           = var.ecs_log_retention_days
+  outbox_publisher             = var.enable_sqs ? var.outbox_publisher : ""
+  outbox_sqs_queue_url         = module.sqs.queue_url
+  outbox_sqs_queue_arn         = module.sqs.queue_arn
 }
 
 module "cloudfront" {
@@ -151,6 +164,9 @@ module "observability" {
   enable_log_metric_filters = var.enable_log_metric_filters
   alert_email               = var.alert_email
   rds_connections_threshold = var.rds_connections_alarm_threshold
+
+  sqs_queue_name = module.sqs.queue_name
+  sqs_dlq_name   = module.sqs.dlq_name
 }
 
 module "cicd" {

@@ -82,3 +82,9 @@ cicd_enable_webhook_proxy         = false
 cicd_enable_rds_migrations_access = false
 
 cicd_jenkins_image = "yourhub/jenkins:latest"
+
+# --- SQS Outbox ---
+enable_sqs                    = true
+sqs_fifo_queue                = true
+sqs_message_retention_seconds = 1209600
+outbox_publisher              = "sqs"
