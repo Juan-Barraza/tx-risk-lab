@@ -24,3 +24,6 @@ migrations/
 tests/
 README.md
 *.md
+
+Jenkinsfile
+sonar-project.properties
