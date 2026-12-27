@@ -56,7 +56,7 @@ pipeline {
                         done
 
                         for var in AWS_REGION ECR_REPOSITORY ECS_CONTAINER_NAME ECS_STAGING_CLUSTER ECS_STAGING_SERVICE ECS_STAGING_TASK_FAMILY; do
-                          if [ -z "${!var:-}" ]; then
+                          if [ -z "$(printenv "$var" 2>/dev/null || true)" ]; then
                             echo "ERROR: variable de entorno requerida no configurada en Jenkins: $var"
                             exit 1
                           fi
