@@ -132,7 +132,7 @@ pipeline {
 
                     echo "Archivos modificados:\n${changedFiles ?: '(ninguno)'}"
 
-                    def appPattern = ~/^(cmd\/|internal\/|migrations\/|go\.mod$|go\.sum$|Dockerfile$|\.dockerignore$|Jenkinsfile$|sonar-project\.properties$)/
+                    def appPattern = ~/^(cmd\/|internal\/|migrations\/|go\.mod$|go\.sum$|(?:infra\/)?Dockerfile$|\.dockerignore$|Jenkinsfile$|sonar-project\.properties$)/
                     def touchesApp = changedFiles.split('\n').any { file -> file ==~ appPattern }
 
                     env.SHOULD_BUILD_APP = touchesApp ? 'true' : 'false'
@@ -195,6 +195,7 @@ pipeline {
                 sh '''
                     set -euo pipefail
                     docker build \
+                      -f infra/Dockerfile \
                       --tag "${ECR_IMAGE}:${IMAGE_TAG}" \
                       --label "org.opencontainers.image.revision=${IMAGE_TAG}" \
                       .
