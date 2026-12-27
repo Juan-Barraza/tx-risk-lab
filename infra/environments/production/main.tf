@@ -129,6 +129,7 @@ module "ecs" {
   log_retention_days           = var.ecs_log_retention_days
   outbox_publisher             = var.enable_sqs ? var.outbox_publisher : ""
   outbox_sqs_queue_url         = module.sqs.queue_url
+  enable_outbox_sqs            = var.enable_sqs
   outbox_sqs_queue_arn         = module.sqs.queue_arn
 }
 
@@ -183,9 +184,13 @@ module "cicd" {
   enable_webhook_proxy         = var.cicd_enable_webhook_proxy
   log_retention_days           = var.ecs_log_retention_days
   ecr_repository_arn           = data.aws_ecr_repository.api_repository.arn
-  ecs_service_arns             = [module.ecs.service_arn]
-  ecs_pass_role_arns           = [module.ecs.execution_role_arn, module.ecs.task_role_arn]
+  ecs_service_arns = [module.ecs.service_arn]
+  ecs_pass_role_arns = [module.ecs.execution_role_arn, module.ecs.task_role_arn]
   enable_rds_migrations_access = var.cicd_enable_rds_migrations_access
   rds_security_group_id        = module.rds.security_group_id
   jenkins_image                = var.cicd_jenkins_image
+  ecr_repository_name          = ""
+  ecs_staging_cluster_name     = ""
+  ecs_staging_service_name     = ""
+  ecs_staging_task_family      = ""
 }

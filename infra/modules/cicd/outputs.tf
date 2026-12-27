@@ -11,7 +11,7 @@ output "security_group_id" {
 }
 
 output "github_webhook_url" {
-  value = local.create_webhook_proxy ? "${aws_apigatewayv2_api.github_webhook_api[0].api_endpoint}/github-webhook/" : null
+  value = local.create_webhook_proxy ? "${aws_apigatewayv2_api.github_webhook_api[0].api_endpoint}/github-webhook" : null
 }
 
 output "github_webhook_secret_arn" {

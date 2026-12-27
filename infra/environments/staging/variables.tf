@@ -337,3 +337,19 @@ variable "outbox_publisher" {
   type        = string
   default     = "sqs"
 }
+
+variable "cicd_ecs_prod_cluster_name" {
+  type    = string
+  default = ""
+}
+
+variable "cicd_ecs_prod_service_name" {
+  type    = string
+  default = ""
+}
+
+variable "cicd_ecs_prod_task_family" {
+  type    = string
+  default = ""
+}
+

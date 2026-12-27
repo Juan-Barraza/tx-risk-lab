@@ -111,3 +111,48 @@ variable "jenkins_image" {
   type        = string
   default     = "jenkins/jenkins:lts-jdk21"
 }
+
+
+variable "ecr_repository_name" {
+  description = "Nombre del repositorio ECR compartido (ej. tx-risk-api)"
+  type        = string
+}
+
+variable "ecs_container_name" {
+  description = "Nombre del contenedor dentro de la Task Definition de ECS"
+  type        = string
+  default     = "api"
+}
+
+variable "ecs_staging_cluster_name" {
+  type = string
+}
+
+variable "ecs_staging_service_name" {
+  type = string
+}
+
+variable "ecs_staging_task_family" {
+  type = string
+}
+
+variable "ecs_prod_cluster_name" {
+  description = "Nombre del cluster ECS de produccion (vacio hasta desplegar prod)"
+  type        = string
+  default     = ""
+}
+
+variable "ecs_prod_service_name" {
+  type    = string
+  default = ""
+}
+
+variable "ecs_prod_task_family" {
+  type    = string
+  default = ""
+}
+
+variable "aws_region" {
+  type = string
+  default = "us-east-1"
+}

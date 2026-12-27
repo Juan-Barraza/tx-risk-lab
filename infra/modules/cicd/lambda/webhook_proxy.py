@@ -11,7 +11,8 @@ import boto3
 JENKINS_PRIVATE_IP = os.environ["JENKINS_PRIVATE_IP"]
 JENKINS_PORT = os.environ["JENKINS_PORT"]
 WEBHOOK_SECRET_ARN = os.environ["WEBHOOK_SECRET_ARN"]
-ALLOWED_PATH = "/github-webhook/"
+ALLOWED_PATH = "/github-webhook"
+JENKINS_WEBHOOK_PATH = "/github-webhook/"
 MAX_PAYLOAD_BYTES = 2 * 1024 * 1024
 
 _secrets_client = boto3.client("secretsmanager")
@@ -87,7 +88,7 @@ def lambda_handler(event, _context):
         if src_key in headers:
             forward_headers[dst_key] = headers[src_key]
 
-    target_url = f"http://{JENKINS_PRIVATE_IP}:{JENKINS_PORT}{ALLOWED_PATH}"
+    target_url = f"http://{JENKINS_PRIVATE_IP}:{JENKINS_PORT}{JENKINS_WEBHOOK_PATH}"
     req = urllib.request.Request(
         target_url,
         data=raw_body,

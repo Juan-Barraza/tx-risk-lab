@@ -216,7 +216,7 @@ resource "aws_iam_role_policy" "ecs_task_ssm_exec" {
 }
 
 resource "aws_iam_role_policy" "ecs_task_sqs_publish" {
-  count = var.outbox_sqs_queue_arn != "" ? 1 : 0
+  count = var.enable_outbox_sqs != "" ? 1 : 0
 
   name = "${var.name_prefix}-ecs-task-sqs-publish"
   role = aws_iam_role.ecs_task_role.id

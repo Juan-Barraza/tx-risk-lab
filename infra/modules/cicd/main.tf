@@ -256,6 +256,15 @@ resource "aws_instance" "cicd_server" {
     jenkins_port     = var.jenkins_port
     sonarqube_port   = var.sonarqube_port
     enable_sonarqube = var.enable_sonarqube
+    aws_region               = var.aws_region
+    ecr_repository_name      = var.ecr_repository_name
+    ecs_container_name       = var.ecs_container_name
+    ecs_staging_cluster_name = var.ecs_staging_cluster_name
+    ecs_staging_service_name = var.ecs_staging_service_name
+    ecs_staging_task_family  = var.ecs_staging_task_family
+    ecs_prod_cluster_name    = var.ecs_prod_cluster_name
+    ecs_prod_service_name    = var.ecs_prod_service_name
+    ecs_prod_task_family     = var.ecs_prod_task_family
   }), "\r\n", "\n")
 
   tags = {
@@ -399,7 +408,7 @@ resource "aws_apigatewayv2_route" "github_webhook_route" {
   count = local.create_webhook_proxy ? 1 : 0
 
   api_id    = aws_apigatewayv2_api.github_webhook_api[0].id
-  route_key = "POST /github-webhook/"
+  route_key = "POST /github-webhook"
   target    = "integrations/${aws_apigatewayv2_integration.webhook_lambda_integration[0].id}"
 }
 
@@ -437,5 +446,5 @@ resource "aws_lambda_permission" "allow_apigateway_invoke" {
   action        = "lambda:InvokeFunction"
   function_name = aws_lambda_function.webhook_proxy[0].function_name
   principal     = "apigateway.amazonaws.com"
-  source_arn    = "${aws_apigatewayv2_api.github_webhook_api[0].execution_arn}/*/POST/github-webhook/"
+  source_arn    = "${aws_apigatewayv2_api.github_webhook_api[0].execution_arn}/*/POST/github-webhook"
 }

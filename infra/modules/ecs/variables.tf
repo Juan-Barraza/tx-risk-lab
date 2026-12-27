@@ -180,3 +180,9 @@ variable "outbox_sqs_queue_arn" {
   type        = string
   default     = ""
 }
+
+variable "enable_outbox_sqs" {
+  description = "Habilita el permiso IAM sqs:SendMessage en el Task Role de ECS"
+  type        = bool
+  default     = false
+}
