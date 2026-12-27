@@ -152,3 +152,4 @@ terraform -chdir=infra/environments/staging apply
 ```
 
 *(Bootstrap note: for the initial `staging` rollout, push an initial image to ECR matching `api_image_tag` or trigger the first Jenkins pipeline run so the ECS service can pass `/health/ready` and stabilize.)*
+
