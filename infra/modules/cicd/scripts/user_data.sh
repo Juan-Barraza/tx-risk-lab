@@ -24,13 +24,29 @@ chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
 mkdir -p /opt/cicd
 SONAR_DB_PASS=$(openssl rand -hex 16)
 DOCKER_GID=$(stat -c '%g' /var/run/docker.sock)
-cat <<ENVEOF > /opt/cicd/.env
-SONAR_DB_PASSWORD=$${SONAR_DB_PASS}
+
+# Variables para Docker Compose (puertos, GID de docker y password interno de Sonar DB)
+cat <<EOF > /opt/cicd/.env
+DOCKER_GID=$${DOCKER_GID}
 JENKINS_PORT=${jenkins_port}
 SONARQUBE_PORT=${sonarqube_port}
-DOCKER_GID=$${DOCKER_GID}
-ENVEOF
+SONAR_DB_PASSWORD=$${SONAR_DB_PASS}
+EOF
 chmod 600 /opt/cicd/.env
+
+# Variables exclusivas para los pipelines dentro del contenedor Jenkins
+cat <<'EOF' > /opt/cicd/jenkins.env
+AWS_REGION=${aws_region}
+ECR_REPOSITORY=${ecr_repository_name}
+ECS_CONTAINER_NAME=${ecs_container_name}
+ECS_STAGING_CLUSTER=${ecs_staging_cluster_name}
+ECS_STAGING_SERVICE=${ecs_staging_service_name}
+ECS_STAGING_TASK_FAMILY=${ecs_staging_task_family}
+ECS_PROD_CLUSTER=${ecs_prod_cluster_name}
+ECS_PROD_SERVICE=${ecs_prod_service_name}
+ECS_PROD_TASK_FAMILY=${ecs_prod_task_family}
+EOF
+chmod 600 /opt/cicd/jenkins.env
 
 %{ if enable_sonarqube }
 cat <<'COMPOSE' > /opt/cicd/docker-compose.yml
@@ -39,8 +55,10 @@ services:
     image: ${jenkins_image}
     container_name: cicd-jenkins
     restart: unless-stopped
+    env_file:
+      - /opt/cicd/jenkins.env
     group_add:
-          - "$${DOCKER_GID}"
+      - "$${DOCKER_GID}"
     ports:
       - "$${JENKINS_PORT}:8080"
     volumes:
@@ -95,8 +113,10 @@ services:
     image: ${jenkins_image}
     container_name: cicd-jenkins
     restart: unless-stopped
-    group_add
-        - "$${DOCKER_GID}"
+    env_file:
+      - /opt/cicd/jenkins.env
+    group_add:
+      - "$${DOCKER_GID}"
     ports:
       - "$${JENKINS_PORT}:8080"
     volumes:

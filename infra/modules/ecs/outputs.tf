@@ -37,3 +37,11 @@ output "log_group_name" {
 output "log_group_arn" {
   value = aws_cloudwatch_log_group.api_logs.arn
 }
+
+output "task_family" {
+  value = aws_ecs_task_definition.api_task.family
+}
+
+output "container_name" {
+  value = var.container_name
+}
