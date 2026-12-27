@@ -10,9 +10,9 @@ Beyond serving as a testing sandbox, this repository is structured as a **produc
 
 The main goal of `tx-risk-lab` is to demonstrate — and validate under load — how to architect a modern financial/transactional backend while avoiding common cloud prototype anti-patterns:
 
-* **From lab to production without rewriting infrastructure:** Both `staging` and `production` consume the exact same **11 Terraform modules**. Moving from a cost-controlled lab to a highly available production deployment is handled strictly through variables (Multi-AZ, replication, end-to-end TLS, FIFO queues, and extended alarms).
-* **Resilience by design:** The critical transaction evaluation path is decoupled from event publishing via **Transactional Outbox + Circuit Breaker**, paired with explicit graceful degradation policies (`fail-open` for rate limiting and `degrade_review` for velocity checks if cache becomes unavailable).
-* **Security without operational friction:** Neither the database, Redis, Fargate tasks, nor the CI/CD server has a public IP or open SSH port. All administrative access runs through **AWS Systems Manager (SSM)** and least-privilege IAM roles.
+- **From lab to production without rewriting infrastructure:** Both `staging` and `production` consume the exact same **11 Terraform modules**. Moving from a cost-controlled lab to a highly available production deployment is handled strictly through variables (Multi-AZ, replication, end-to-end TLS, FIFO queues, and extended alarms).
+- **Resilience by design:** The critical transaction evaluation path is decoupled from event publishing via **Transactional Outbox + Circuit Breaker**, paired with explicit graceful degradation policies (`fail-open` for rate limiting and `degrade_review` for velocity checks if cache becomes unavailable).
+- **Security without operational friction:** Neither the database, Redis, Fargate tasks, nor the CI/CD server has a public IP or open SSH port. All administrative access runs through **AWS Systems Manager (SSM)** and least-privilege IAM roles.
 
 ---
 
@@ -44,8 +44,8 @@ flowchart LR
 1. **Edge Layer:** All external traffic enters through **CloudFront**. The **ALB** Security Group restricts inbound traffic exclusively to the CloudFront *Managed Prefix List*, blocking direct hits to the load balancer DNS.
 2. **Compute (ECS Fargate):** Go API tasks run in private subnets with combined autoscaling (**average CPU** + **ALB Request Count Per Target**) and the **Deployment Circuit Breaker** enabled for automatic rollback if `/health/ready` fails.
 3. **Persistence & Low-Latency State:**
-   * **RDS PostgreSQL 16** stores transactions and the `outbox` table inside the same ACID transaction.
-   * **ElastiCache Redis 7** enforces sliding-window velocity checks and request rate limiting.
+   - **RDS PostgreSQL 16** stores transactions and the `outbox` table inside the same ACID transaction.
+   - **ElastiCache Redis 7** enforces sliding-window velocity checks and request rate limiting.
 4. **Asynchronous Event Publishing (Outbox → SQS):** A background worker polls pending batches from PostgreSQL and publishes them to **Amazon SQS** (with configurable fallback to `webhook` or `log`). On repeated failures, a **Circuit Breaker** pauses delivery and applies exponential backoff to protect the system. Messages that downstream consumers fail to process after `max_receive_count` attempts are routed to the **DLQ**.
 
 ---
@@ -85,23 +85,25 @@ The same Terraform codebase scales from a cost-conscious staging lab to a produc
 The CI/CD control plane runs on a private EC2 instance (`t3.medium`, 40 GB EBS, 4 GB swap) provisioned with Terraform and operated with zero static AWS credentials via an **IAM Instance Profile** scoped strictly to ECR and the target ECS services.
 
 ### Access & Webhook Architecture
-* **Operator access:** Private port-forwarding via **AWS SSM Session Manager** (port `8080` for Jenkins, `9000` for SonarQube). No public `22`, `8080`, or `9000` ports are exposed to the internet.
-* **GitHub webhooks:** An **API Gateway + Lambda Proxy** receives HTTPS webhook payloads from GitHub, validates the signature, and forwards trigger events to Jenkins inside the private VPC.
-* **Zero hardcoded AWS targets:** Terraform injects AWS resource names (`AWS_REGION`, `ECR_REPOSITORY`, `ECS_*`) into `/opt/cicd/jenkins.env`, cleanly separated from SonarQube database credentials.
+- **Operator access:** Private port-forwarding via **AWS SSM Session Manager** (port `8080` for Jenkins, `9000` for SonarQube). No public `22`, `8080`, or `9000` ports are exposed to the internet.
+- **GitHub webhooks:** An **API Gateway + Lambda Proxy** receives HTTPS webhook payloads from GitHub, validates the signature, and forwards trigger events (`push` and `pull_request`) to Jenkins inside the private VPC.
+- **Zero hardcoded AWS targets:** Terraform injects AWS resource names (`AWS_REGION`, `ECR_REPOSITORY`, `ECS_*`) into `/opt/cicd/jenkins.env`, cleanly separated from SonarQube database credentials.
+- **GitHub API rate limits:** Anonymous access on public repositories is subject to GitHub's 60 req/h quota and Jenkins's API limiter; attaching a GitHub credential is optional for lab runs but recommended for sustained automation or commit status reporting.
 
 ### Branch Flow & Pipeline Optimizations
 
 | Event | Executed Stages | Target Duration (Warm Cache) |
 | :--- | :--- | :--- |
-| **Pull Request (`PR-*`)** | `git diff` → `go vet` → `go test -race` + `coverage.out` → SonarQube *(optional)* → `docker build` (BuildKit) | ~1–2 min |
+| **Pull Request (`PR-*`)** | `git diff` → `go vet` → `go test -race` + `coverage.out` → SonarQube *(optional)* → `docker build` (`-f infra/Dockerfile`, BuildKit) | ~1–2 min |
 | **Merge to `staging`** | Same as PR + `docker push` immutable `<git-sha>` tag to ECR + auto-deploy to ECS Staging (`wait services-stable`) | ~3.5–5 min |
 | **Merge / run on `main`** | Verifies whether `<git-sha>` already exists in ECR (skips rebuild). Deploys to **ECS Production** only on manual trigger (`DEPLOY_TO_PROD=true`) | ~2–3 min (direct promotion) |
 
 **Built-in `Jenkinsfile` optimizations:**
-* **`git diff` change detection:** Commits touching only `infra/` or documentation skip Go compilation, Docker builds, and ECS deployments (overridable via `FORCE_BUILD=true`).
-* **Persistent Go caches outside the workspace:** `GOMODCACHE` and `GOCACHE` live under `/var/jenkins_home/.cache/`, preventing repeated module downloads across branches and saving NAT Gateway data transfer.
-* **Concurrency & disk hygiene:** `disableConcurrentBuilds(abortPrevious: true)` prevents RAM/swap thrashing on `t3.medium`, while the `post` block prunes dangling images older than 72 hours.
-* **Decoupled SonarQube:** Toggleable both at infrastructure level (`cicd_enable_sonarqube`) and per build (`ENABLE_SONARQUBE`), using `--volumes-from cicd-jenkins` on the Compose network to avoid Docker-in-Docker path mismatches.
+- **`git diff` change detection:** Commits touching only `infra/` or documentation skip Go compilation, Docker builds, and ECS deployments (overridable via `FORCE_BUILD=true`).
+- **POSIX shell compatibility:** `sh` blocks avoid Bash-only indirect expansion (`${!var}`), keeping execution portable under `/bin/sh`.
+- **Persistent Go caches outside the workspace:** `GOMODCACHE` and `GOCACHE` live under `/var/jenkins_home/.cache/`, preventing repeated module downloads across branches and saving NAT Gateway data transfer.
+- **Concurrency & disk hygiene:** `disableConcurrentBuilds(abortPrevious: true)` prevents RAM/swap thrashing on `t3.medium`, while the `post` block prunes dangling images older than 72 hours.
+- **Decoupled SonarQube:** Toggleable both at infrastructure level (`cicd_enable_sonarqube`) and per build (`ENABLE_SONARQUBE`), using `--volumes-from cicd-jenkins` on the Compose network to avoid Docker-in-Docker path mismatches.
 
 ---
 
@@ -120,10 +122,10 @@ Alerts route through **Amazon SNS** and are split into **7 Core Alarms** (active
 
 ## 7. Security Posture
 
-* **Private by default:** RDS, ElastiCache, ECS Fargate, and the CI/CD EC2 instance run in private subnets with no public IPs.
-* **Encryption in transit and at rest:** `DenyInsecureTransport` (`aws:SecureTransport=false`) policy and SSE-SQS on SQS queues; SSL `require` on PostgreSQL; TLS + Auth Token support on Redis; HTTPS on CloudFront and API Gateway.
-* **Least-privilege IAM:** `ecs_task_role` only allows `sqs:SendMessage` on its exact Outbox queue ARN (plus SSM channels when ECS Exec is enabled); `ecs_execution_role` only reads its explicitly listed secret ARNs.
-* **Zero static keys:** Jenkins authenticates to ECR and ECS using its EC2 IAM Instance Profile.
+- **Private by default:** RDS, ElastiCache, ECS Fargate, and the CI/CD EC2 instance run in private subnets with no public IPs.
+- **Encryption in transit and at rest:** `DenyInsecureTransport` (`aws:SecureTransport=false`) policy and SSE-SQS on SQS queues; SSL `require` on PostgreSQL; TLS + Auth Token support on Redis; HTTPS on CloudFront and API Gateway.
+- **Least-privilege IAM:** `ecs_task_role` only allows `sqs:SendMessage` on its exact Outbox queue ARN (plus SSM channels when ECS Exec is enabled); `ecs_execution_role` only reads its explicitly listed secret ARNs.
+- **Zero static keys:** Jenkins authenticates to ECR and ECS using its EC2 IAM Instance Profile.
 
 ---
 
@@ -152,3 +154,9 @@ terraform -chdir=infra/environments/staging apply
 ```
 
 *(Bootstrap note: for the initial `staging` rollout, push an initial image to ECR matching `api_image_tag` or trigger the first Jenkins pipeline run so the ECS service can pass `/health/ready` and stabilize.)*
+
+### Teardown (Cost Control)
+```bash
+terraform -chdir=infra/environments/staging destroy
+```
+Verify afterward that no residual ECR images, CloudWatch log groups, or orphaned network resources remain in your target region.
